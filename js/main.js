@@ -12,7 +12,7 @@ const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(66, 1, .3, 15
 let ratio = Math.min(devicePixelRatio || 1, 2);
 function size() { R.setPixelRatio(ratio); R.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); }
 addEventListener('resize', size); size();
-const hemi = new THREE.HemisphereLight(0xb9b4d6, 0x2a4a55, 2.1), sun = new THREE.DirectionalLight(0xffb070, 2.6), fill = new THREE.DirectionalLight(0xffe2c8, 1.6); sun.position.set(50, 60, -200); fill.position.set(-60, 90, 120); scene.add(hemi, sun, fill);
+const hemi = new THREE.HemisphereLight(0x9f9ac0, 0x123440, 1.5), sun = new THREE.DirectionalLight(0xffb070, 2.6), fill = new THREE.DirectionalLight(0xb8c4e0, .7); sun.position.set(50, 60, -200); fill.position.set(-60, 90, 120); scene.add(hemi, sun, fill);
 { // 船体やヘルメットに映りこむ夕空
   const c = document.createElement('canvas'); c.width = 512; c.height = 256; const x = c.getContext('2d'), g = x.createLinearGradient(0, 0, 0, 256);
   [[0, '#22385c'], [.3, '#6a5c82'], [.45, '#e08a68'], [.5, '#ffd49a'], [.52, '#245060'], [1, '#08202c']].forEach(a => g.addColorStop(...a)); x.fillStyle = g; x.fillRect(0, 0, 512, 256);
@@ -22,12 +22,35 @@ const hemi = new THREE.HemisphereLight(0xb9b4d6, 0x2a4a55, 2.1), sun = new THREE
 const updateSea = buildSea(scene), { harbor, beam } = buildHarbor(); scene.add(harbor);
 const ME = buildJet(0xf4f1ea, 0xff5a2b, 0x1d3f63, 0xffc53d); scene.add(ME.g);
 const RV = [[0x2fa8d8, 0xfff1d6, 0x20303c, 0xffffff], [0x8a5bd6, 0xffd34d, 0x2b2140, 0x8a5bd6], [0x3fb56b, 0x173a28, 0x1c2a22, 0x3fb56b]].map(c => { const m = buildJet(...c); scene.add(m.g); return { m }; });
+// 水ぎわ：影と泡を波の形にそわせて、海と船体をつなぐ
+const skirtTex = (() => {
+  const c = document.createElement('canvas'); c.width = 128; c.height = 256; const x = c.getContext('2d');
+  const sh = x.createRadialGradient(64, 64, 4, 64, 64, 60); sh.addColorStop(0, 'rgba(4,20,28,.75)'); sh.addColorStop(.6, 'rgba(4,20,28,.4)'); sh.addColorStop(1, 'rgba(4,20,28,0)');
+  x.save(); x.translate(0, 0); x.scale(1, 1.7); x.fillStyle = sh; x.fillRect(0, 0, 128, 150); x.restore();
+  let n = 7; const rnd = () => (n = (n * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 900; i++) { // 船べりから後ろへ広がる泡
+    const k = rnd(), y = 24 + k * 224, w = 22 + Math.max(0, k - .45) * 66, side = rnd() < .5 ? -1 : 1, px = 64 + side * (w + (rnd() - .5) * (10 + k * 18)), a = (.2 + rnd() * .5) * Math.min(1, k * 6) * (1 - k * k);
+    x.fillStyle = `rgba(255,246,232,${a})`; x.beginPath(); x.ellipse(px, y, 1 + rnd() * 3.4, 1.5 + rnd() * 5, side * .25, 0, TAU); x.fill();
+  }
+  for (let i = 0; i < 420; i++) { const k = rnd(), y = 165 + k * 88; x.fillStyle = `rgba(255,246,232,${(.2 + rnd() * .45) * (1 - k)})`; x.beginPath(); x.arc(64 + (rnd() - .5) * (30 + k * 60), y, 1 + rnd() * 4, 0, TAU); x.fill(); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+})();
+function skirt() {
+  const ge = new THREE.PlaneGeometry(1, 1, 16, 32), m = new THREE.Mesh(ge, new THREE.MeshBasicMaterial({ map: skirtTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 }));
+  const uv = ge.attributes.uv, P = ge.attributes.position; m.frustumCulled = false; scene.add(m);
+  return (x, z, yaw, k) => {
+    m.visible = k > .02; if (!m.visible) return; m.material.opacity = k; const s = Math.sin(yaw), c = Math.cos(yaw);
+    for (let i = 0; i < P.count; i++) { const a = (uv.getX(i) - .5) * 5.4, b = (1 - uv.getY(i)) * 11.5 - 3.6, px = x + c * a - s * b, pz = z + s * a + c * b; P.setXYZ(i, px, floor(px, pz) + .07, pz); }
+    P.needsUpdate = true;
+  };
+}
+ME.skirt = skirt(); RV.forEach(r => r.m.skirt = skirt());
 const DOL = [0, 1, 2].map(i => { const m = buildDolphin(); m.visible = false; m.scale.setScalar(1.5); scene.add(m); return m; });
 
 // しぶき
 const NP = 1100, pp = new Float32Array(NP * 3), ps = new Float32Array(NP * 2), pv = Array.from({ length: NP }, () => ({ l: 0, m: 1, x: 0, y: 0, z: 0, s: 1 })); let pi = 0;
 const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.BufferAttribute(pp, 3)); pg.setAttribute('q', new THREE.BufferAttribute(ps, 2));
-const pm = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { h: { value: 400 }, c: { value: new THREE.Color() } }, vertexShader: 'attribute vec2 q; varying float a; uniform float h; void main(){ vec4 p=modelViewMatrix*vec4(position,1.); a=q.y*smoothstep(1.,3.5,-p.z); gl_PointSize=min(q.x*h/-p.z,h*.14); gl_Position=projectionMatrix*p; }', fragmentShader: 'varying float a; uniform vec3 c; void main(){ float d=length(gl_PointCoord-.5)*2.; gl_FragColor=vec4(c,a*smoothstep(1.,.2,d)); }' });
+const pm = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { h: { value: 400 }, c: { value: new THREE.Color() } }, vertexShader: 'attribute vec2 q; varying float a; uniform float h; void main(){ vec4 p=modelViewMatrix*vec4(position,1.); a=q.y*smoothstep(2.5,6.5,-p.z); gl_PointSize=min(q.x*h/-p.z,h*.08); gl_Position=projectionMatrix*p; }', fragmentShader: 'varying float a; uniform vec3 c; void main(){ float d=length(gl_PointCoord-.5)*2.; gl_FragColor=vec4(c,a*smoothstep(1.,.2,d)); }' });
 const pts = new THREE.Points(pg, pm); pts.frustumCulled = false; scene.add(pts);
 function drop(x, y, z, vx, vy, vz, s, m) { const k = pi = (pi + 1) % NP; pp[k * 3] = x; pp[k * 3 + 1] = y; pp[k * 3 + 2] = z; const p = pv[k]; p.l = 1; p.m = m; p.x = vx; p.y = vy; p.z = vz; p.s = s; }
 function spray(x, y, z, n, sp, up, size = 1, vx = 0, vz = 0) { for (let i = 0; i < n; i++) { const a = Math.random() * TAU, r = (.3 + Math.random() * .7) * sp; drop(x + Math.cos(a) * .5, y, z + Math.sin(a) * .5, Math.cos(a) * r + vx, up * (.3 + Math.random() * .9), Math.sin(a) * r + vz, size * (.5 + Math.random()), .5 + Math.random() * .7); } }
@@ -184,11 +207,11 @@ function step(dt) {
 // ───────── カメラ
 const cp = new THREE.Vector3(), ct = new THREE.Vector3(), tp = new THREE.Vector3(), tt = new THREE.Vector3(); let cYaw = 0, cy = 0, back = 8, fov = 66, cut = true;
 function camera(dt) {
-  const port = innerWidth < innerHeight, air = G.air > .2; cYaw += (G.yaw * .8 - cYaw) * ease(5, dt); cy += (G.y - cy) * ease(air ? 5 : calm ? 7 : 13, dt); const wb = (port ? 7.6 : 5.7) + (G.bt > 0 ? .9 : 0) + (G.slowT > 0 ? 2.6 : air && G.jumped ? 1 : 0); back += (wb - back) * ease(3, dt); if (cut) { cy = G.y; cYaw = G.yaw; back = wb; }
+  const port = innerWidth < innerHeight, air = G.air > .2; cYaw += (G.yaw * .8 - cYaw) * ease(5, dt); cy += (G.y - cy) * ease(air ? 5 : calm ? 7 : 13, dt); const wb = (port ? 8.6 : 7) + (G.bt > 0 ? .9 : 0) + (G.slowT > 0 ? 2.6 : air && G.jumped ? 1 : 0); back += (wb - back) * ease(3, dt); if (cut) { cy = G.y; cYaw = G.yaw; back = wb; }
   const s = Math.sin(cYaw), c = -Math.cos(cYaw);
   if (mode === 'title') { const a = .75 + Math.sin(time * .16) * .35, r = port ? 12 : 8.5; tp.set(G.x + Math.sin(a) * r, cy + 2.2, G.z + Math.cos(a) * r); tt.set(G.x - (port ? 0 : 3.2), cy + (port ? .4 : 1.7), G.z - 2.4); }
   else if (mode === 'end') { const a = .5 + G.end * .16; tp.set(G.x + Math.sin(a) * 10, cy + 3, G.z + Math.cos(a) * 10); tt.set(G.x + 1, cy + 2.4, G.z - 3); }
-  else { tp.set(G.x - s * back, cy + (port ? 3.5 : 2.85), G.z - c * back); tt.set(G.x + s * 9, lerp(cy, G.y, .6) + 1.15 + (air ? 0 : G.pitch * (calm ? 1 : 3.5)), G.z + c * 9); }
+  else { tp.set(G.x - s * back, cy + (port ? 3.9 : 3.2), G.z - c * back); tt.set(G.x + s * 9, lerp(cy, G.y, .6) + .45 + (air ? 0 : G.pitch * (calm ? 1 : 3.5)), G.z + c * 9); }
   cp.copy(tp); if (cut || mode !== 'play') { ct.copy(tt); cut = false; } else { ct.x = tt.x; ct.z = tt.z; ct.y += (tt.y - ct.y) * ease(12, dt); }
   cam.position.copy(cp); const h = floor(cp.x, cp.z) + 1.35; if (cam.position.y < h) cam.position.y = h; if (!calm && shake > 0) { cam.position.x += Math.sin(time * 61) * shake * .14; cam.position.y += Math.sin(time * 73) * shake * .14; }
   cam.lookAt(ct); if (!calm && mode === 'play') cam.rotateZ(-G.yaw * .16 - G.roll * .1); const wf = (port ? 76 : 66) + (calm ? 0 : cl((G.v - 34) * .8, 0, 20)); fov += (wf - fov) * ease(4.5, dt); if (Math.abs(cam.fov - fov) > .02) { cam.fov = fov; cam.updateProjectionMatrix(); }
@@ -196,10 +219,10 @@ function camera(dt) {
 const fogA = new THREE.Color(0xb98a78), fogB = new THREE.Color(0x55686f); let lean = 0;
 function draw(dt) {
   camera(dt); updateSea(G.x, G.z, cam); env.storm.value = G.storm; env.flash.value = flash * (calm ? .35 : 1);
-  scene.fog.color.lerpColors(fogA, fogB, G.storm); scene.fog.density = lerp(.0016, .0021, G.storm); hemi.intensity = lerp(2.2, 2, G.storm) + flash * 2; sun.intensity = lerp(2.6, .8, G.storm); fill.intensity = lerp(1.7, 1.5, G.storm);
-  lean += (inp.x * (G.air > .2 && G.jumped ? .2 : 1) - lean) * ease(9, dt); ME.g.position.set(G.x, G.y - .12, G.z); ME.g.rotation.set(G.pitch, -G.yaw, G.roll); ME.body.position.set(0, -G.low * .22, 0); ME.body.rotation.set(0, -G.sp, 0); ME.g.visible = !(G.safe > 0 && Math.sin(time * 30) > .3);
+  scene.fog.color.lerpColors(fogA, fogB, G.storm); scene.fog.density = lerp(.0016, .0021, G.storm); hemi.intensity = lerp(1.6, 1.25, G.storm) + flash * 2; sun.intensity = lerp(2.8, .7, G.storm); fill.intensity = lerp(.75, .6, G.storm); scene.environmentIntensity = lerp(1, .6, G.storm);
+  lean += (inp.x * (G.air > .2 && G.jumped ? .2 : 1) - lean) * ease(9, dt); const wet = 1 - cl((G.air - .05) / .3, 0, 1); G.sink = lerp(G.sink ?? wet, wet, ease(14, dt)); ME.g.position.set(G.x, G.y - .12 - .3 * G.sink, G.z); ME.skirt(G.x, G.z, G.yaw, ME.g.visible ? wet * .95 : 0); ME.g.rotation.set(G.pitch, -G.yaw, G.roll); ME.body.position.set(0, -G.low * .22, 0); ME.body.rotation.set(0, -G.sp, 0); ME.g.visible = !(G.safe > 0 && Math.sin(time * 30) > .3);
   ME.pose(G.style || (G.air > .25 ? 'air' : G.low > .3 || G.bt > 0 ? 'low' : 'ride'), lean, ease(13, dt));
-  for (const r of RV) { const v = mode !== 'title' && Math.abs(r.d - dist()) < 400 && Math.hypot(r.x - cam.position.x, -r.d - cam.position.z) > 3.6; r.m.g.visible = v; if (!v) continue; r.m.g.position.set(r.x, r.y - .12, -r.d); r.m.g.rotation.set(r.pt || 0, -r.yaw, -r.yaw * .6); r.m.body.rotation.y = -r.fp; r.m.pose(r.air > .2 ? 'air' : 'ride', cl(r.yaw * 2, -1, 1), ease(10, dt)); }
+  for (const r of RV) { const v = mode !== 'title' && Math.abs(r.d - dist()) < 400 && Math.hypot(r.x - cam.position.x, -r.d - cam.position.z) > 3.6; r.m.g.visible = v; if (!v) { r.m.skirt(0, 0, 0, 0); continue; } const rw = r.air > .2 ? 0 : 1; r.m.skirt(r.x, -r.d, r.yaw, rw * .85); r.m.g.position.set(r.x, r.y - .12 - .3 * rw, -r.d); r.m.g.rotation.set(r.pt || 0, -r.yaw, -r.yaw * .6); r.m.body.rotation.y = -r.fp; r.m.pose(r.air > .2 ? 'air' : 'ride', cl(r.yaw * 2, -1, 1), ease(10, dt)); }
   pg.attributes.position.needsUpdate = pg.attributes.q.needsUpdate = true; pm.uniforms.h.value = innerHeight * ratio * .9; pm.uniforms.c.value.setRGB(lerp(1, .84, G.storm), lerp(.94, .9, G.storm), lerp(.87, .92, G.storm));
   const T = [[G.x, G.z, Math.sin(G.yaw), -Math.cos(G.yaw), G.air > .12 ? 0 : .7], ...trail];
   for (let i = 0; i < NK; i++) { const p = T[Math.min(i, T.length - 1)], w = .45 + i * .075, f = Math.min(1, i / 5 + .15) * Math.max(0, 1 - i / NK) * (i < T.length ? 1 : 0) * p[4]; for (let j = 0; j < 3; j++) { const o = (j - 1) * w, x = p[0] - p[3] * o, z = p[1] + p[2] * o, k = i * 3 + j; kp[k * 3] = x; kp[k * 3 + 1] = sea.at(x, z).h + .1; kp[k * 3 + 2] = z; kc.set([1, .96, .9, f * (j === 1 ? .1 : .5)], k * 4); } } kg.attributes.position.needsUpdate = kg.attributes.color.needsUpdate = true;
@@ -243,7 +266,7 @@ function begin(md) { if (flung) scene.remove(flung.m); release(); $('result').cl
 function start() { audio.start(); audio.pause(false); audio.mood(1); begin('play'); }
 function title() { audio.pause(false); audio.mood(0); begin('title'); best(); }
 const best = () => { const b = store.get('best', 0); $('best').textContent = b ? `さいこう記録　${b.toLocaleString()}点　${store.get('rank', 4)}位` : ''; };
-$('go').onclick = $('again').onclick = $('retry').onclick = start; $('home').onclick = $('home2').onclick = title; $('pz').onclick = () => pause(true); $('res').onclick = () => pause(false);
+$('go').onclick = () => { $('howto').classList.add('on'); $('howto').scrollTop = 0; }; $('ok').onclick = () => { $('howto').classList.remove('on'); start(); }; $('back').onclick = () => $('howto').classList.remove('on'); $('again').onclick = $('retry').onclick = start; $('home').onclick = $('home2').onclick = title; $('pz').onclick = () => pause(true); $('res').onclick = () => pause(false);
 function opts() { document.querySelectorAll('.oCalm').forEach(b => { b.setAttribute('aria-pressed', calm); b.lastChild.textContent = calm ? 'ゆれ 少なめ' : 'ゆれ ふつう'; }); document.querySelectorAll('.oSnd').forEach(b => { b.setAttribute('aria-pressed', snd); b.lastChild.textContent = snd ? '音 あり' : '音 なし'; }); audio.set(snd); }
 document.querySelectorAll('.oCalm').forEach(b => b.onclick = () => { calm = !calm; store.set('calm', calm); opts(); }); document.querySelectorAll('.oSnd').forEach(b => b.onclick = () => { snd = !snd; store.set('snd', snd); opts(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) { mode === 'play' ? pause(true) : audio.pause(true); } else if (!paused) audio.pause(false); });
@@ -253,4 +276,4 @@ let last = 0, acc = 0, cnt = 0;
 function advance(dt) { slow += ((G.slowT > 0 ? .55 : 1) - slow) * ease(8, dt); let r = dt * slow; while (r > 1e-5) { const h = Math.min(r, 1 / 60); step(h); r -= h; } }
 function frame(n) { requestAnimationFrame(frame); const raw = (n - last) / 1000, dt = cl(raw, .001, .05); last = n; if (paused) return; advance(dt); draw(dt); if (raw < .2) { acc += raw; if (++cnt === 90) { if (acc / 90 > .024 && ratio > .8) { ratio = Math.max(.8, ratio - .3); size(); } acc = cnt = 0; } } }
 reset(); opts(); best(); document.body.dataset.mode = 'title'; $('load').remove();
-if (window.__test) window.__g = { advance, draw, look(kind, ang, h, r) { ME.g.position.set(G.x, G.y + 1, G.z); ME.g.rotation.set(0, 0, 0); ME.body.position.set(0, 0, 0); ME.body.rotation.set(0, 0, 0); ME.g.visible = true; ME.pose(kind, 0, 1); updateSea(G.x, G.z, cam); cam.fov = 34; cam.updateProjectionMatrix(); cam.position.set(G.x + Math.sin(ang) * r, G.y + 1 + h, G.z + Math.cos(ang) * r); cam.lookAt(G.x, G.y + 2.4, G.z); R.render(scene, cam); }, inp, sea, start, auto, objs, RV, cam(dt) { camera(dt); hud(dt); }, get G() { return G; }, get mode() { return mode; } }; else requestAnimationFrame(frame);
+if (window.__test) window.__g = { view(o, k) { ME.g.visible = true; cam.fov = k; cam.updateProjectionMatrix(); cam.position.set(G.x + o[0], G.y + o[1], G.z + o[2]); cam.lookAt(G.x + o[3], G.y + o[4], G.z + o[5]); R.render(scene, cam); }, scene, DOL, buildWhale, advance, draw, look(kind, ang, h, r) { ME.g.position.set(G.x, G.y + 1, G.z); ME.g.rotation.set(0, 0, 0); ME.body.position.set(0, 0, 0); ME.body.rotation.set(0, 0, 0); ME.g.visible = true; ME.pose(kind, 0, 1); updateSea(G.x, G.z, cam); cam.fov = 34; cam.updateProjectionMatrix(); cam.position.set(G.x + Math.sin(ang) * r, G.y + 1 + h, G.z + Math.cos(ang) * r); cam.lookAt(G.x, G.y + 2.4, G.z); R.render(scene, cam); }, inp, sea, start, auto, objs, RV, cam(dt) { camera(dt); hud(dt); }, get G() { return G; }, get mode() { return mode; } }; else requestAnimationFrame(frame);

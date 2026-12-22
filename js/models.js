@@ -12,9 +12,9 @@ export function glow(color, size) {
 // なめらかな形：背骨の点にそって、だ円の輪をつないだ面（毎コマ形を変えられる）
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 function gloss(color, rough, metal = 0, extra) {
-  const m = new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal, envMapIntensity: 1.1, ...extra });
+  const m = new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal, envMapIntensity: .6, ...extra });
   // 夕日の ふちどり光
-  m.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight += vec3(1.,.55,.28)*pow(1.-saturate(dot(normal,normalize(vViewPosition))),3.)*.5;\n#include <opaque_fragment>'); };
+  m.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight += vec3(1.,.55,.28)*pow(1.-saturate(dot(normal,normalize(vViewPosition))),3.)*.28;\n#include <opaque_fragment>'); };
   return m;
 }
 const spl = (a, t) => { const n = a.length - 1, i = Math.min(n - 1, Math.floor(t * n)), u = t * n - i, p0 = a[Math.max(0, i - 1)], p1 = a[i], p2 = a[i + 1], p3 = a[Math.min(n, i + 2)]; return .5 * (2 * p1 + (p2 - p0) * u + (2 * p0 - 5 * p1 + 4 * p2 - p3) * u * u + (3 * p1 - p0 - 3 * p2 + p3) * u * u * u); };
@@ -104,42 +104,82 @@ export function buildJet(main, accent, suit, helmet) {
 }
 // くぐるゲート（空気でふくらんだアーチ）
 export function buildGate(r, a, b, goal) {
-  const g = new THREE.Group(), ge = new THREE.TorusGeometry(r, goal ? 1.7 : 1.15, 10, 36, Math.PI), n = ge.attributes.position.count, col = new Float32Array(n * 3), A = new THREE.Color(a), B = new THREE.Color(b);
-  for (let i = 0; i < n; i++) { const k = Math.floor((i % 37) / 36 * 8.99) % 2 ? A : B; col.set([k.r, k.g, k.b], i * 3); } ge.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  const g = new THREE.Group(), ge = new THREE.TorusGeometry(r, goal ? 1.7 : 1.15, 20, 72, Math.PI), n = ge.attributes.position.count, col = new Float32Array(n * 3), A = new THREE.Color(a), B = new THREE.Color(b);
+  for (let i = 0; i < n; i++) { const k = Math.floor((i % 73) / 72 * 8.99) % 2 ? A : B; col.set([k.r, k.g, k.b], i * 3); } ge.setAttribute('color', new THREE.BufferAttribute(col, 3));
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x553322 }), t = add(g, ge, m); t.scale.y = goal ? 1.15 : 1.05;
   for (const s of [-1, 1]) { add(g, cyl(2, 2.3, 3, 10), M(a), s * r, -.3, 0); const l = glow(goal ? 0xffe28a : 0xffb347, goal ? 12 : 8); l.position.set(s * r, 2.4, 0); g.add(l); }
   g.userData.m = m; return g;
 }
-export function rockArch() {
-  const g = new THREE.Group(), ge = new THREE.TorusGeometry(19, 6, 7, 18, Math.PI), p = ge.attributes.position, mp = {}; let s = 77; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
-  for (let i = 0; i < p.count; i++) { const k = [p.getX(i), p.getY(i), p.getZ(i)].map(v => v.toFixed(1)).join(), o = mp[k] ??= [(r() - .5) * 3.4, (r() - .5) * 3.4, (r() - .5) * 4]; p.setXYZ(i, p.getX(i) + o[0], p.getY(i) * 1.05 + o[1], p.getZ(i) * 1.35 + o[2]); } ge.computeVertexNormals();
-  add(g, ge, M(0x51495a, { side: THREE.DoubleSide }), 0, -2, 0); for (const q of [-1, 1]) { const b = rock(q * .1 + .3); b.scale.set(.75, .5, .75); b.position.set(q * 25, -2, 3); g.add(b); } return g;
+// でこぼこ（場所で決まるので、つなぎ目がずれない）
+const bump = (x, y, z) => Math.sin(x * 2.1 + z * 1.3) * Math.sin(y * 2.7 - x * .8) * .5 + Math.sin(x * 5.3 - y * 3.1) * Math.sin(z * 4.7 + y) * .28 + Math.sin(x * 11 + z * 9) * Math.sin(y * 13 - z * 7) * .14;
+function craggy(ge, amt, freq, seed, base = 0x4a4350, top = 0x6b5c62) {
+  const p = ge.attributes.position, n = ge.attributes.normal, col = new Float32Array(p.count * 3), A = new THREE.Color(base), B = new THREE.Color(top), c = new THREE.Color();
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), d = bump(x * freq + seed, y * freq, z * freq - seed) * amt;
+    p.setXYZ(i, x + n.getX(i) * d, y + n.getY(i) * d, z + n.getZ(i) * d);
+    c.lerpColors(A, B, Math.max(0, Math.min(1, .5 + d / amt * .7 + Math.sin(y * freq * 9 + seed) * .18))).toArray(col, i * 3);
+  }
+  ge.setAttribute('color', new THREE.BufferAttribute(col, 3)); ge.computeVertexNormals(); return ge;
 }
+const stoneM = () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .72, metalness: 0, envMapIntensity: .45 });
+export function rockArch() {
+  const g = new THREE.Group(), ge = new THREE.TorusGeometry(19, 6, 36, 110, Math.PI); ge.scale(1, 1.05, 1.35);
+  add(g, craggy(ge, 2.4, .22, 3), Object.assign(stoneM(), { side: THREE.DoubleSide }), 0, -2, 0); for (const q of [-1, 1]) { const b = rock(q * .1 + .3); b.scale.set(.75, .5, .75); b.position.set(q * 25, -2, 3); g.add(b); } return g;
+}
+// 背骨にそって だ円の輪をつなぐ。S=[z, 横, 高さ, 中心の高さ]
+function loft(S, paint, mat, NA = 56, NR = 32) {
+  const ge = gridGeo(NA, NR), P = ge.attributes.position, col = new Float32Array(P.count * 3), cols = [0, 1, 2, 3].map(k => S.map(v => v[k]));
+  for (let i = 0; i <= NA; i++) { const [z, a, b, cy] = cols.map(c => spl(c, i / NA)); for (let j = 0; j < NR; j++) { const th = j / NR * Math.PI * 2; P.setXYZ(i * NR + j, Math.cos(th) * Math.max(0, a), cy + Math.sin(th) * Math.max(0, b), z); paint(Math.sin(th), i / NA).toArray(col, (i * NR + j) * 3); } }
+  ge.setAttribute('color', new THREE.BufferAttribute(col, 3)); ge.computeVertexNormals(); return new THREE.Mesh(ge, mat);
+}
+// ひれ：ふちの丸い板
+function fin(pts, thick, mat) {
+  const sh = new THREE.Shape(); sh.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i += 2) sh.quadraticCurveTo(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1]);
+  const ge = new THREE.ExtrudeGeometry(sh, { depth: thick * .2, bevelEnabled: true, bevelThickness: thick * .5, bevelSize: thick * .5, bevelSegments: 5, curveSegments: 20 }); ge.translate(0, 0, -thick * .1); return new THREE.Mesh(ge, mat);
+}
+const mix = (a, b, t) => new THREE.Color(a).lerp(new THREE.Color(b), Math.max(0, Math.min(1, t)));
 export const WH = { rx: 9, ry: 12, rz: 27, cy: -5 };
 export function buildWhale() {
-  const g = new THREE.Group(), ge = new THREE.SphereGeometry(1, 28, 20), p = ge.attributes.position, col = new Float32Array(p.count * 3), A = new THREE.Color(0x2e5877), B = new THREE.Color(0xcfe0e2);
-  for (let i = 0; i < p.count; i++) { const k = p.getY(i) < -.12 ? B : A; col.set([k.r, k.g, k.b], i * 3); } ge.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  const b = add(g, ge, M(0xffffff, { vertexColors: true, flatShading: false }), 0, WH.cy, 0); b.scale.set(WH.rx, WH.ry, WH.rz); const dk = M(0x264b66);
-  for (const s of [-1, 1]) { const f = add(g, new THREE.SphereGeometry(1, 10, 8), dk, s * 13, -.6, -9); f.scale.set(7, .6, 2.6); f.rotation.set(0, s * -.5, s * .16); const t = add(g, new THREE.SphereGeometry(1, 10, 8), dk, s * 4.6, 2.2, 33); t.scale.set(5.6, .6, 2.6); t.rotation.set(-.2, s * -.5, s * .25); add(g, new THREE.IcosahedronGeometry(.5, 1), M(0x101820), s * 8.2, .6, -13); }
-  add(g, cyl(1.2, 3.4, 11, 8), dk, 0, -.8, 28).rotation.x = 1.25; for (let i = 0; i < 9; i++) { const q = add(g, new THREE.IcosahedronGeometry(.42, 0), M(0xb9d0d6), (i * 37 % 9 - 4) * .8, 0, -16 + (i * 23 % 13) * 1.5), r2 = (q.position.x / WH.rx) ** 2 + (q.position.z / WH.rz) ** 2; q.position.y = WH.cy + WH.ry * Math.sqrt(1 - r2); q.scale.y = .4; } return g;
+  const g = new THREE.Group(), skin = gloss(0xffffff, .34, 0, { vertexColors: true }), dk = gloss(0x22465f, .34);
+  const ge = new THREE.SphereGeometry(1, 96, 64), p = ge.attributes.position, col = new Float32Array(p.count * 3);
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), belly = (-.1 - y) * 6 + bump(x * 4, y * 4, z * 9) * .7, groove = y < -.1 && Math.sin(x * 46) > .55 ? .5 : 0; mix(mix(0x1f4560, 0x3a6a86, bump(x * 7, y * 7, z * 12) + .3), mix(0xcfdcdc, 0x8fa6ac, groove), belly).toArray(col, i * 3); }
+  ge.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  const b = add(g, ge, skin, 0, WH.cy, 0); b.scale.set(WH.rx, WH.ry, WH.rz);
+  for (const s of [-1, 1]) {
+    const f = fin([[0, 0], [6, 2.6], [12, -1], [7, -1.8], [0, -3.4]], .9, dk); f.rotation.set(-Math.PI / 2, 0, -.45); const fw = new THREE.Group(); fw.add(f); fw.position.set(s * 7.6, -.8, -10); fw.scale.x = s; fw.rotation.z = s * -.18; g.add(fw);
+    add(g, new THREE.SphereGeometry(.55, 20, 14), gloss(0x0a0f16, .1), s * 8.15, .7, -13);
+    const lid = add(g, new THREE.TorusGeometry(.75, .2, 10, 24), dk, s * 8.1, .75, -13); lid.rotation.y = Math.PI / 2;
+  }
+  const neck = loft([[21, 3.6, 4, -3], [27, 1.8, 2.6, -1], [31, 1.1, 1.5, 1], [34, .8, .7, 2.4], [35.5, 0, 0, 2.8]], () => new THREE.Color(0x22465f), skin); g.add(neck);
+  const fluke = fin([[0, 1], [4, 2.5], [10, -3.5], [4.5, -2], [0, -3.2], [-4.5, -2], [-10, -3.5], [-4, 2.5], [0, 1]], .8, dk); fluke.rotation.x = -Math.PI / 2 - .2; fluke.position.set(0, 2.8, 35); g.add(fluke);
+  for (let i = 0; i < 26; i++) { const q = add(g, new THREE.SphereGeometry(.2 + (i % 4) * .07, 10, 8), gloss(0x9fb8c0, .6), (i * 37 % 11 - 5) * .65, 0, -20 + (i * 23 % 17) * 1.1), r2 = (q.position.x / WH.rx) ** 2 + (q.position.z / WH.rz) ** 2; q.position.y = WH.cy + WH.ry * Math.sqrt(1 - r2); q.scale.y = .45; }
+  return g;
 }
 export function buildDolphin() {
-  const g = new THREE.Group(), m = M(0x5d8fae, { flatShading: false }), b = add(g, new THREE.SphereGeometry(1, 12, 10), m); b.scale.set(.5, .55, 1.7); const n = add(g, new THREE.ConeGeometry(.2, .9, 7), m, 0, -.1, -1.9); n.rotation.x = -Math.PI / 2; const f = add(g, new THREE.ConeGeometry(.32, .9, 4), m, 0, .7, .15); f.rotation.x = .5; const t = add(g, box(1.5, .12, .5), m, 0, 0, 1.8); return g;
+  const g = new THREE.Group(), skin = gloss(0xffffff, .24, 0, { vertexColors: true }), dk = gloss(0x355f7e, .24);
+  g.add(loft([[-2.45, 0, 0, -.14], [-2.3, .07, .06, -.14], [-1.9, .13, .12, -.12], [-1.62, .25, .3, -.02], [-1.2, .42, .47, .02], [-.4, .53, .6, 0], [.4, .46, .52, 0], [1.15, .25, .3, .02], [1.75, .1, .15, .05], [2.05, .05, .07, .06]], v => mix(0xdbe8ea, mix(0x4d7f9f, 0x2b5070, v), (v + .35) * 3), skin));
+  const d = fin([[0, 0], [.1, .85], [.85, 1.05], [.5, .55], [.8, 0]], .09, dk); d.rotation.y = -Math.PI / 2; d.position.set(0, .5, -.35); g.add(d);
+  for (const s of [-1, 1]) {
+    const f = fin([[0, 0], [.7, .05], [1.15, -.65], [.55, -.4], [0, -.45]], .08, dk), w = new THREE.Group(); f.rotation.x = -Math.PI / 2; w.add(f); w.position.set(s * .36, -.25, -.85); w.scale.x = s; w.rotation.z = s * -.45; g.add(w);
+    add(g, new THREE.SphereGeometry(.065, 12, 10), gloss(0x05080c, .05), s * .36, .09, -1.5);
+  }
+  const t = fin([[0, .25], [.35, .2], [1, -.5], [.4, -.25], [0, -.35], [-.4, -.25], [-1, -.5], [-.35, .2], [0, .25]], .08, dk); t.rotation.x = -Math.PI / 2; t.position.set(0, .06, 2.1); g.add(t);
+  return g;
 }
 export function rock(seed) {
-  const g = new THREE.Group(); let s = seed * 999 + 1; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  const g = new THREE.Group(), mat = stoneM(); let s = seed * 999 + 1; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
   for (let i = 0; i < 4; i++) {
-    const ge = new THREE.IcosahedronGeometry(1, 1), p = ge.attributes.position, mp = {};
-    for (let j = 0; j < p.count; j++) { const k = [p.getX(j), p.getY(j), p.getZ(j)].map(v => v.toFixed(2)).join(), f = mp[k] ??= .78 + r() * .45; p.setXYZ(j, p.getX(j) * f, p.getY(j) * f, p.getZ(j) * f); } ge.computeVertexNormals();
-    const m = add(g, ge, M(i % 2 ? 0x4c4653 : 0x3b3744), i ? (r() - .5) * 13 : 0, i ? -2 : 0, i ? (r() - .5) * 11 : 0); i ? m.scale.set(4 + r() * 2, 9 + r() * 4, 4 + r() * 2) : m.scale.set(6, 17, 6); m.rotation.y = r() * 6;
+    const sc = i ? [4 + r() * 2, 9 + r() * 4, 4 + r() * 2] : [6, 17, 6], ge = new THREE.SphereGeometry(1, 48, 36); ge.scale(...sc);
+    const m = add(g, craggy(ge, sc[0] * .34, 2.4 / sc[0], seed * 40 + i), mat, i ? (r() - .5) * 13 : 0, i ? -2 : 0, i ? (r() - .5) * 11 : 0); m.rotation.y = r() * 6;
   }
   return g;
 }
 export function buildHarbor() {
   const g = new THREE.Group(), stone = M(0x6d6470), grass = M(0x5c7a4b), white = M(0xfff3e0), red = M(0xc8372c);
-  const isl = add(g, new THREE.ConeGeometry(120, 46, 14), stone, 100, 2, -170); isl.rotation.y = .4; add(g, new THREE.ConeGeometry(84, 32, 12), grass, 100, 13.5, -170);
-  add(g, new THREE.ConeGeometry(150, 60, 12), stone, -150, 4, -260); add(g, new THREE.ConeGeometry(110, 44, 12), grass, -150, 16, -260);
-  add(g, new THREE.IcosahedronGeometry(17, 0), stone, 42, 0, -52); add(g, cyl(12, 15, 6, 9), stone, 42, 11, -52);
+  const hill = (R, h, seed, a, b, x, y, z) => add(g, craggy(new THREE.ConeGeometry(R, h, 96, 24), R * .06, 7 / R, seed, a, b), stoneM(), x, y, z);
+  hill(120, 46, 1, 0x5a505e, 0x766874, 100, 2, -170); hill(84, 32, 2, 0x45603c, 0x6d8a52, 100, 13.5, -170);
+  hill(150, 60, 3, 0x5a505e, 0x766874, -150, 4, -260); hill(110, 44, 4, 0x45603c, 0x6d8a52, -150, 16, -260);
+  add(g, new THREE.IcosahedronGeometry(17, 3), stone, 42, 0, -52); add(g, cyl(12, 15, 6, 9), stone, 42, 11, -52);
   for (let i = 0; i < 5; i++) add(g, cyl(4.4 - i * .4, 4.8 - i * .4, 7, 12), i % 2 ? red : white, 42, 17 + i * 7, -52);
   add(g, cyl(4.2, 4.2, .8, 12), M(0x2e3340), 42, 49, -52); add(g, cyl(2, 2, 4, 10), new THREE.MeshBasicMaterial({ color: 0xffe9a8, fog: false }), 42, 51.5, -52); add(g, new THREE.ConeGeometry(3.4, 3, 12), red, 42, 55, -52);
   const lamp = new THREE.Group(); lamp.position.set(42, 51.5, -52); g.add(lamp); lamp.add(glow(0xffd070, 46));
