@@ -60,7 +60,7 @@ const POSE = {
   ride: [V(0, 1.2, .72), V(0, 1.76, .3), V(0, 2.2, .1), V(.54, 1.46, .1), V(.42, 1.34, -.42), V(.44, 1.04, .12), V(.38, .56, .52)],
   low: [V(0, 1.06, .9), V(0, 1.4, .34), V(0, 1.76, .02), V(.6, 1.24, .2), V(.42, 1.34, -.42), V(.54, 1.02, .2), V(.38, .56, .52)],
   air: [V(0, 1.55, .82), V(0, 2.0, .36), V(0, 2.42, .14), V(.56, 1.72, .05), V(.42, 1.34, -.42), V(.42, 1.14, .38), V(.38, .6, .56)],
-  banzai: [V(0, 1.6, .7), V(0, 2.2, .55), V(0, 2.68, .5), V(.68, 2.5, .45), V(.92, 3.0, .3), V(.4, 1.12, .4), V(.38, .58, .55)],
+  banzai: [V(0, 1.45, .7), V(0, 1.98, .34), V(0, 2.43, .18), V(.66, 2.3, .22), V(.86, 2.82, .02), V(.42, 1.1, .25), V(.38, .57, .54)], // 右手だけ上げる
   super: [V(0, 1.78, 1.05), V(0, 1.86, .34), V(0, 2.16, -.02), V(.5, 1.62, -.02), V(.42, 1.34, -.42), V(.24, 1.82, 1.65), V(.3, 1.95, 2.2)]
 };
 export function buildJet(main, accent, suit, helmet) {
@@ -96,7 +96,9 @@ export function buildJet(main, accent, suit, helmet) {
       torso([butt, waist, Ch.clone(), top]); const nk = He.clone().lerp(top, .35); neck([top.clone().addScaledVector(back, -.06), nk, He.clone()]);
       head.position.copy(He); head.rotation.set(0, -lean * .4, -lean * .25); bar.rotation.y = -lean * .4;
       for (const l of L) {
-        const s = l.s, S = V(Ch.x + s * .29, Ch.y, Ch.z), E = V(elb.x * s + lean * .2, elb.y, elb.z), N = V(hand.x * s, hand.y, hand.z + s * lean * .14), Hp = V(H.x + s * .14, H.y - .02, H.z), K = V(knee.x * s + lean * .1, knee.y, knee.z), F = V(foot.x * s, foot.y, foot.z);
+        const s = l.s, S = V(Ch.x + s * .29, Ch.y, Ch.z), grip = kind === 'banzai' && s < 0; // 左手はハンドル
+        l.p ??= [elb.clone(), hand.clone()]; l.p[0].lerp(grip ? POSE.air[3] : POSE[kind][3], k); l.p[1].lerp(grip ? POSE.air[4] : POSE[kind][4], k);
+        const [el, ha] = l.p, E = V(el.x * s + lean * .2, el.y, el.z), N = V(ha.x * s, ha.y, ha.z + s * lean * .14), Hp = V(H.x + s * .14, H.y - .02, H.z), K = V(knee.x * s + lean * .1, knee.y, knee.z), F = V(foot.x * s, foot.y, foot.z);
         l.arm([S, S.clone().lerp(E, .5), E, E.clone().lerp(N, .45), N]); l.leg([Hp, Hp.clone().lerp(K, .5), K, K.clone().lerp(F, .45), F]); l.sh.position.copy(S); l.h.position.copy(N); l.f.position.set(F.x, F.y - .04, F.z - .1); l.f.rotation.x = kind === 'super' ? .2 : Math.PI / 2;
       }
     }

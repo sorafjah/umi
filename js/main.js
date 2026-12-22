@@ -82,7 +82,7 @@ let G, mode = 'title', time = 0, slow = 1, calm = store.get('calm', false), snd 
 const inp = { x: 0, y: 0, hold: false, boost: false };
 function reset() {
   objs.forEach(o => { o.done = false; o.m.visible = false; o.up = 0; }); trail = []; sea.ev.forEach(e => e.on = false); flung = null; ME.rider.visible = true; DOL.forEach(d => d.visible = false);
-  sea.t = 14; G = { x: 0, z: 0, y: sea.at(0, 0).h, vy: 0, yaw: 0, v: mode === 'title' ? 32 : 0, pitch: 0, roll: 0, sp: 0, ws: 0, style: null, styles: {}, nj: 0, spin: 0, air: 0, jumped: false, arm: false, held: 0, was: false, low: 0, gauge: 0, bt: 0, crash: 0, safe: 0, score: 0, streak: 0, tricks: 0, best: 0, bestName: 'なし', crashes: 0, i: 0, time: 0, storm: .08, count: 3.2, cn: 4, bigOn: false, bigDone: false, sun: 0, rank: 4, end: 0, dol: 0, C: { to: 9, since: 9 }, gy: 0, tipB: false };
+  sea.t = 14; G = { x: 0, z: 0, y: sea.at(0, 0).h, vy: 0, yaw: 0, v: mode === 'title' ? 32 : 0, pitch: 0, roll: 0, sp: 0, ws: 0, fp: 0, ft: 0, bigJump: false, style: null, styles: {}, nj: 0, spin: 0, air: 0, jumped: false, arm: false, held: 0, was: false, low: 0, gauge: 0, bt: 0, crash: 0, safe: 0, score: 0, streak: 0, tricks: 0, best: 0, bestName: 'なし', crashes: 0, i: 0, time: 0, storm: .08, count: 3.2, cn: 4, bigOn: false, bigDone: false, sun: 0, rank: 4, end: 0, dol: 0, C: { to: 9, since: 9 }, gy: 0, tipB: false };
   RV.forEach((r, i) => Object.assign(r, { d: -2 + i * 3, x: [-7, 7, -14][i], off: [-4, 4.5, 0][i], y: 0, vy: 0, v: G.v, base: [38.5, 40, 41.5][i], fp: 0, sp: 0, yaw: 0, fin: 0, hop: 0 })); showScore();
 }
 const dist = () => -G.z;
@@ -113,20 +113,21 @@ function crest() {
 }
 const off = a => Math.abs(a - Math.round(a / TAU) * TAU);
 function crash(why, sub) {
-  if (G.crash > 0 || G.safe > 0) return; G.crash = 1.5; G.crashes++; G.bt = 0; G.streak = 0; G.jumped = false; G.sp = G.ws = 0; G.style = null; G.styles = {}; G.v *= .3; G.gauge = Math.max(0, G.gauge - .5); shake = 1.2; audio.fx('hit'); audio.fx('splash'); spray(G.x, G.y + .6, G.z, 70, 9, 11, .9); if (mode === 'play') say(why, sub, 'bad', 2);
+  if (G.crash > 0 || G.safe > 0) return; G.crash = 1.5; G.crashes++; G.bt = 0; G.streak = 0; G.jumped = false; G.sp = G.ws = 0; G.fp = G.ft = 0; G.bigJump = false; G.style = null; G.styles = {}; G.v *= .3; G.gauge = Math.max(0, G.gauge - .5); shake = 1.2; audio.fx('hit'); audio.fx('splash'); spray(G.x, G.y + .6, G.z, 70, 9, 11, .9); if (mode === 'play') say(why, sub, 'bad', 2);
   ME.rider.visible = false; const c = ME.rider.clone(); c.visible = true; c.scale.setScalar(1.3); c.position.set(G.x, G.y, G.z); scene.add(c); if (flung) scene.remove(flung.m); flung = { m: c, vx: (Math.random() - .5) * 8, vy: 13, vz: -9, t: 0 };
 }
-const STYLE = { super: 'スーパーマン', banzai: 'ばんざい' };
+const STYLE = { super: 'スーパーマン', banzai: 'かたてあげ' };
 function land() {
-  const hard = cl(G.air / 1.4, .3, 1.5), n = Math.abs(Math.round(G.sp / TAU)), bad = off(G.sp) > 1.3, holding = G.style;
+  const hard = cl(G.air / 1.4, .3, 1.5), n = Math.abs(Math.round(G.sp / TAU)), late = off(G.fp) > 1.1, bad = off(G.sp) > 1.3 || late, holding = G.style, flips = Math.round(G.fp / TAU);
   spray(G.x, G.gy + .3, G.z, 34 * hard | 0, 7 + 4 * hard, 7 * hard + 2, .8, Math.sin(G.yaw) * G.v * .75, -Math.cos(G.yaw) * G.v * .75); audio.fx('splash', cl(hard, .3, 1)); shake = Math.max(shake, .45 * hard);
-  if (bad || holding) return crash('ドボーン！', '着水のまえに スティックを はなそう');
+  if (bad || holding) return crash('ドボーン！', late ? 'バックフリップは とんだら すぐに！' : '着水のまえに スティックを はなそう');
+  if (flips) { point(3000); G.tricks++; if (3000 > G.best) { G.best = 3000; G.bestName = 'バックフリップ'; } charge(1); G.v += 9; audio.fx('trick'); if (mode === 'play') say('バックフリップ！！', '＋3000', 'good', 2.2); }
   const st = Object.keys(G.styles);
   if (n || st.length) { const t = [...st.map(k => STYLE[k]), n ? n * 360 + 'スピン' : ''].filter(Boolean).join('＋'), c = n + st.length, p = 200 + n * n * 300 + st.reduce((a, k) => a + 400 + Math.round(G.styles[k] * 5) * 100, 0) + (c > 1 ? 500 : 0); point(p); G.tricks += c; if (p > G.best) { G.best = p; G.bestName = t; } charge(.4 * c); G.v += 5 + 2 * c; audio.fx('trick'); if (mode === 'play') say(t + '！', '＋' + p, 'good', 1.5); }
-  G.sp = G.ws = 0; G.spin = 0; G.styles = {};
+  G.sp = G.ws = 0; G.spin = 0; G.styles = {}; G.fp = G.ft = 0; G.bigJump = false;
 }
 // 自動操縦（タイトル画面と動作確認で使う）
-function auto() { const d = dist(), t = path(d + 45); inp.x = cl((t - G.x) / 22 - G.yaw * .5, -1, 1); inp.y = 0; const c = G.C; inp.hold = c.to < .9 && c.to > .05 || G.air > .2 && false; if (G.jumped && G.air > .1) { inp.x = 0; const k = G.nj % 3; if (G.vy > -5 && G.air > .22) { if (k === 0) inp.x = 1; else inp.y = k === 1 ? -1 : 1; } } inp.boost = G.gauge >= 1 && G.air < .05; }
+function auto() { const d = dist(), t = path(d + 45); inp.x = cl((t - G.x) / 22 - G.yaw * .5, -1, 1); inp.y = 0; const c = G.C; inp.hold = c.to < .9 && c.to > .05 || G.air > .2 && false; if (G.jumped && G.air > .1) { inp.x = 0; const k = G.nj % 3; if (G.vy > -5 && G.air > .22) { if (G.bigJump) inp.y = 1; else if (k === 0) inp.x = 1; else inp.y = k === 1 ? -1 : 1; } } inp.boost = G.gauge >= 1 && G.air < .05; }
 
 // ───────── 1コマ進める
 function step(dt) {
@@ -147,7 +148,7 @@ function step(dt) {
   G.low += ((hold && !inAir ? 1 : 0) - G.low) * ease(hold ? 12 : 18, dt);
   if (hold) { if (!G.was) audio.fx('low'); if (!inAir) G.held += dt; }
   else if (G.was && act && G.crash <= 0) {
-    if (!inAir && G.held > .06) { const e = Math.min(C.to, C.since), big = C.k === 'big' && e < .8, p = e < .19, g = e < .45, up = big ? (p ? 27 : 23) : (p ? 17.5 : g ? 14.5 : 9.5) + (C.k ? 3 : 0); G.vy = up; G.y += .3; G.air = .13; G.jumped = true; G.arm = false; G.sp = G.ws = 0; G.styles = {}; G.nj++; audio.fx('jump', big ? 1.3 : 1); spray(G.x, G.y, G.z, p || big ? 34 : 14, 6, 8, .7, fx * G.v * .6, fz * G.v * .6); if (big) { G.slowT = 1.1; if (play) { say('いっけえええ！！', 'スティックで わざを きめろ！', 'good', 1.8); point(500); } } else if (p) { G.v += 4; charge(.12); point(100); if (play) say('さいこうの ジャンプ！', '', 'good small', .9); } else if (!g && play) say(C.to < C.since ? 'はやい！' : 'おそい！', '波の てっぺんで はなそう', 'small', .9); }
+    if (!inAir && G.held > .06) { const e = Math.min(C.to, C.since), big = C.k === 'big' && e < .8, p = e < .19, g = e < .45, up = big ? (p ? 27 : 23) : (p ? 17.5 : g ? 14.5 : 9.5) + (C.k ? 3 : 0); G.vy = up; G.y += .3; G.air = .13; G.jumped = true; G.arm = false; G.sp = G.ws = 0; G.fp = G.ft = 0; G.bigJump = big; G.styles = {}; G.nj++; audio.fx('jump', big ? 1.3 : 1); spray(G.x, G.y, G.z, p || big ? 34 : 14, 6, 8, .7, fx * G.v * .6, fz * G.v * .6); if (big) { G.slowT = 1.1; if (play) { say('いっけえええ！！', 'スティックを 下で バックフリップ！', 'good', 1.8); point(500); } } else if (p) { G.v += 4; charge(.12); point(100); if (play) say('さいこうの ジャンプ！', '', 'good small', .9); } else if (!g && play) say(C.to < C.since ? 'はやい！' : 'おそい！', '波の てっぺんで はなそう', 'small', .9); }
     G.held = 0;
   }
   G.was = hold;
@@ -164,12 +165,14 @@ function step(dt) {
   G.vy -= 20 * dt; G.y += G.vy * dt; const gv = (gr - G.gy) / dt; G.gy = gr;
   if (hold && G.air < .25 && !G.jumped && G.y - gr < 3) { G.y = gr; G.vy = 0; }
   if (G.y <= gr) { if (G.air > .3) land(); G.y = lerp(G.y, gr, ease(30, dt)); if (gr - G.y > 1) G.y = gr - 1; G.vy = cl(gv, -22, 10); G.air = 0; G.jumped = false; } else if (G.y > gr + .12) G.air += dt;
-  // 空中のわざ：左右＝よこスピン、上＝スーパーマン、下＝ばんざい
+  // 空中のわざ：左右＝よこスピン、上＝スーパーマン、下＝かたてあげ（大波のジャンプだけ バックフリップ）
   const rate = 9;
   if (G.air > .12) {
-    if (Math.abs(inp.x) < .35) G.arm = true; const can = act && G.crash <= 0 && (G.jumped || G.y - gr > 2.5), vert = can && Math.abs(inp.y) > .5 && Math.abs(inp.y) >= Math.abs(inp.x), tx = can && !vert && G.arm && G.jumped && Math.abs(inp.x) > .6 ? Math.sign(inp.x) : 0;
+    if (Math.abs(inp.x) < .35) G.arm = true; const can = act && G.crash <= 0 && (G.jumped || G.y - gr > 2.5), vert = can && Math.abs(inp.y) > .5 && Math.abs(inp.y) >= Math.abs(inp.x), flipDown = vert && inp.y > 0 && G.bigJump;
+    if (flipDown && !G.ft) { G.ft = TAU; audio.fx('spin'); } if (G.ft) G.fp = Math.min(G.ft, G.fp + 4.8 * dt);
+    const flipping = G.fp < G.ft, tx = can && !vert && !flipping && G.arm && G.jumped && Math.abs(inp.x) > .6 ? Math.sign(inp.x) : 0;
     if (tx) G.ws += (tx * rate - G.ws) * ease(14, dt); else { const g = Math.round((G.sp + G.ws * .1) / TAU) * TAU; G.ws += (cl((g - G.sp) * 9, -rate, rate) - G.ws) * ease(16, dt); } G.sp += G.ws * dt;
-    G.style = vert ? (inp.y < 0 ? 'super' : 'banzai') : null; if (G.style) { if (!G.styles[G.style]) audio.fx('spin'); G.styles[G.style] = Math.min(1.2, (G.styles[G.style] || 0) + dt); }
+    G.style = vert && !flipDown && !flipping ? (inp.y < 0 ? 'super' : 'banzai') : null; if (G.style) { if (!G.styles[G.style]) audio.fx('spin'); G.styles[G.style] = Math.min(1.2, (G.styles[G.style] || 0) + dt); }
     const n = Math.floor(Math.abs(G.sp) / TAU + .5); if (n > G.spin) audio.fx('spin'); G.spin = n;
   } else G.style = null;
   G.pitch += ((inAir ? cl(G.vy * .022, -.4, .42) : Math.atan(slope) + (G.v > 45 ? .08 : 0) + .05) - G.pitch) * ease(inAir ? 4 : 13, dt); G.roll += ((inAir ? 0 : cl(Math.atan(side) * .8, -.5, .5)) - (tr ? 0 : cl(turn * .24 + (inAir ? 0 : inp.x * (act ? .22 : 0)), -.6, .6)) - G.roll) * ease(8, dt);
@@ -207,7 +210,7 @@ function step(dt) {
 // ───────── カメラ
 const cp = new THREE.Vector3(), ct = new THREE.Vector3(), tp = new THREE.Vector3(), tt = new THREE.Vector3(); let cYaw = 0, cy = 0, back = 8, fov = 66, cut = true;
 function camera(dt) {
-  const port = innerWidth < innerHeight, air = G.air > .2; cYaw += (G.yaw * .8 - cYaw) * ease(5, dt); cy += (G.y - cy) * ease(air ? 5 : calm ? 7 : 13, dt); const wb = (port ? 8.6 : 7) + (G.bt > 0 ? .9 : 0) + (G.slowT > 0 ? 2.6 : air && G.jumped ? 1 : 0); back += (wb - back) * ease(3, dt); if (cut) { cy = G.y; cYaw = G.yaw; back = wb; }
+  const port = innerWidth < innerHeight, air = G.air > .2; cYaw += (G.yaw * .8 - cYaw) * ease(5, dt); cy += (G.y - cy) * ease(air ? 5 : calm ? 7 : 13, dt); const wb = (port ? 8.6 : 7) + (G.bt > 0 ? .9 : 0) + (G.bigJump ? -1.2 : G.slowT > 0 ? 2.6 : air && G.jumped ? 1 : 0); back += (wb - back) * ease(3, dt); if (cut) { cy = G.y; cYaw = G.yaw; back = wb; }
   const s = Math.sin(cYaw), c = -Math.cos(cYaw);
   if (mode === 'title') { const a = .75 + Math.sin(time * .16) * .35, r = port ? 12 : 8.5; tp.set(G.x + Math.sin(a) * r, cy + 2.2, G.z + Math.cos(a) * r); tt.set(G.x - (port ? 0 : 3.2), cy + (port ? .4 : 1.7), G.z - 2.4); }
   else if (mode === 'end') { const a = .5 + G.end * .16; tp.set(G.x + Math.sin(a) * 10, cy + 3, G.z + Math.cos(a) * 10); tt.set(G.x + 1, cy + 2.4, G.z - 3); }
@@ -220,8 +223,8 @@ const fogA = new THREE.Color(0xb98a78), fogB = new THREE.Color(0x55686f); let le
 function draw(dt) {
   camera(dt); updateSea(G.x, G.z, cam); env.storm.value = G.storm; env.flash.value = flash * (calm ? .35 : 1);
   scene.fog.color.lerpColors(fogA, fogB, G.storm); scene.fog.density = lerp(.0016, .0021, G.storm); hemi.intensity = lerp(1.6, 1.25, G.storm) + flash * 2; sun.intensity = lerp(2.8, .7, G.storm); fill.intensity = lerp(.75, .6, G.storm); scene.environmentIntensity = lerp(1, .6, G.storm);
-  lean += (inp.x * (G.air > .2 && G.jumped ? .2 : 1) - lean) * ease(9, dt); const wet = 1 - cl((G.air - .05) / .3, 0, 1); G.sink = lerp(G.sink ?? wet, wet, ease(14, dt)); ME.g.position.set(G.x, G.y - .12 - .3 * G.sink, G.z); ME.skirt(G.x, G.z, G.yaw, ME.g.visible ? wet * .95 : 0); ME.g.rotation.set(G.pitch, -G.yaw, G.roll); ME.body.position.set(0, -G.low * .22, 0); ME.body.rotation.set(0, -G.sp, 0); ME.g.visible = !(G.safe > 0 && Math.sin(time * 30) > .3);
-  ME.pose(G.style || (G.air > .25 ? 'air' : G.low > .3 || G.bt > 0 ? 'low' : 'ride'), lean, ease(13, dt));
+  lean += (inp.x * (G.air > .2 && G.jumped ? .2 : 1) - lean) * ease(9, dt); const wet = 1 - cl((G.air - .05) / .3, 0, 1); G.sink = lerp(G.sink ?? wet, wet, ease(14, dt)); ME.g.position.set(G.x, G.y - .12 - .3 * G.sink, G.z); ME.skirt(G.x, G.z, G.yaw, ME.g.visible ? wet * .95 : 0); ME.g.rotation.set(G.pitch, -G.yaw, G.roll); ME.body.position.set(0, 1.2 * (1 - Math.cos(G.fp)) - G.low * .22, -1.2 * Math.sin(G.fp)); ME.body.rotation.set(G.fp, -G.sp, 0); // 体の中心で回る ME.g.visible = !(G.safe > 0 && Math.sin(time * 30) > .3);
+  ME.pose(G.style || (G.fp > 0 && G.fp < G.ft ? 'low' : 0) || (G.air > .25 ? 'air' : G.low > .3 || G.bt > 0 ? 'low' : 'ride'), lean, ease(13, dt));
   for (const r of RV) { const v = mode !== 'title' && Math.abs(r.d - dist()) < 400 && Math.hypot(r.x - cam.position.x, -r.d - cam.position.z) > 3.6; r.m.g.visible = v; if (!v) { r.m.skirt(0, 0, 0, 0); continue; } const rw = r.air > .2 ? 0 : 1; r.m.skirt(r.x, -r.d, r.yaw, rw * .85); r.m.g.position.set(r.x, r.y - .12 - .3 * rw, -r.d); r.m.g.rotation.set(r.pt || 0, -r.yaw, -r.yaw * .6); r.m.body.rotation.y = -r.fp; r.m.pose(r.air > .2 ? 'air' : 'ride', cl(r.yaw * 2, -1, 1), ease(10, dt)); }
   pg.attributes.position.needsUpdate = pg.attributes.q.needsUpdate = true; pm.uniforms.h.value = innerHeight * ratio * .9; pm.uniforms.c.value.setRGB(lerp(1, .84, G.storm), lerp(.94, .9, G.storm), lerp(.87, .92, G.storm));
   const T = [[G.x, G.z, Math.sin(G.yaw), -Math.cos(G.yaw), G.air > .12 ? 0 : .7], ...trail];
