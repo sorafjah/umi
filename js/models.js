@@ -9,44 +9,96 @@ export function glow(color, size) {
   g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(.2, 'rgba(255,255,255,.55)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64);
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), color, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); s.scale.setScalar(size); return s;
 }
-// 断面をつないで船体の形を作る。S=[z, はば, 上の高さ, 下の高さ]
-function loft(S, cols) {
-  const pos = [], col = [], ring = ([z, w, t, b]) => [[0, t + w * .12], [w * .62, t], [w, t - (t - b) * .32], [w * .93, t - (t - b) * .52], [w * .55, b + (t - b) * .14], [0, b]].map(([x, y]) => [x, y, z]), C = cols.map(c => new THREE.Color(c));
-  const quad = (a, b, c, d, k) => { pos.push(...a, ...b, ...c, ...a, ...c, ...d); for (let i = 0; i < 6; i++) col.push(k.r, k.g, k.b); }, F = v => [-v[0], v[1], v[2]];
-  S.forEach((s, i) => { if (!i) return; const A = ring(S[i - 1]), B = ring(s); for (let j = 0; j < 5; j++) { quad(A[j], A[j + 1], B[j + 1], B[j], C[j]); quad(F(A[j]), F(B[j]), F(B[j + 1]), F(A[j + 1]), C[j]); } });
-  const T = ring(S[0]); for (let j = 0; j < 5; j++) quad(T[j], F(T[j]), F(T[j + 1]), T[j + 1], C[j]);
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals(); return g;
+// なめらかな形：背骨の点にそって、だ円の輪をつないだ面（毎コマ形を変えられる）
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+function gloss(color, rough, metal = 0, extra) {
+  const m = new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal, envMapIntensity: 1.1, ...extra });
+  // 夕日の ふちどり光
+  m.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight += vec3(1.,.55,.28)*pow(1.-saturate(dot(normal,normalize(vViewPosition))),3.)*.5;\n#include <opaque_fragment>'); };
+  return m;
 }
-const V = (x, y, z) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0), tv = V(0, 0, 0), J = ['hip', 'chest', 'head', 'elb', 'hand', 'knee', 'foot'];
+const spl = (a, t) => { const n = a.length - 1, i = Math.min(n - 1, Math.floor(t * n)), u = t * n - i, p0 = a[Math.max(0, i - 1)], p1 = a[i], p2 = a[i + 1], p3 = a[Math.min(n, i + 2)]; return .5 * (2 * p1 + (p2 - p0) * u + (2 * p0 - 5 * p1 + 4 * p2 - p3) * u * u + (3 * p1 - p0 - 3 * p2 + p3) * u * u * u); };
+function gridGeo(NA, NR) {
+  const g = new THREE.BufferGeometry(), idx = [];
+  for (let i = 0; i < NA; i++) for (let j = 0; j < NR; j++) { const a = i * NR + j, b = i * NR + (j + 1) % NR, c = a + NR, d = b + NR; idx.push(a, b, c, b, d, c); }
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array((NA + 1) * NR * 3), 3)); g.setIndex(idx); return g;
+}
+// rx=横の太さ, ry=厚み（どちらも根元→先の並び）, paint=位置ごとの色
+function tube(parent, rx, ry, mat, paint, NA = 18, NR = 16) {
+  const g = gridGeo(NA, NR), m = new THREE.Mesh(g, mat); m.frustumCulled = false; parent.add(m);
+  if (paint) { const col = new Float32Array((NA + 1) * NR * 3); for (let i = 0; i <= NA; i++) for (let j = 0; j < NR; j++) paint(i / NA, j / NR * Math.PI * 2).toArray(col, (i * NR + j) * 3); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); }
+  const P = g.attributes.position, curve = new THREE.CatmullRomCurve3([V(0, 0, 0), V(0, 1, 0), V(0, 2, 0)], false, 'centripetal'), c = V(0, 0, 0), t = V(0, 0, 0), u = V(0, 0, 0), w = V(0, 0, 0), X = V(1, 0, 0);
+  return pts => {
+    curve.points = pts; curve.updateArcLengths();
+    for (let i = 0; i <= NA; i++) {
+      const k = i / NA; curve.getPoint(k, c); curve.getTangent(k, t); u.copy(X).addScaledVector(t, -t.dot(X)).normalize(); w.crossVectors(t, u).normalize();
+      const end = Math.sqrt(Math.max(0, Math.min(1, Math.min(k, 1 - k) * NA / 1.6))) * .75 + .25, a = spl(rx, k) * end, b = spl(ry, k) * end;
+      for (let j = 0; j < NR; j++) { const th = j / NR * Math.PI * 2, cs = Math.cos(th) * a, sn = Math.sin(th) * b; P.setXYZ(i * NR + j, c.x + u.x * cs + w.x * sn, c.y + u.y * cs + w.y * sn, c.z + u.z * cs + w.z * sn); }
+    }
+    P.needsUpdate = true; g.computeVertexNormals();
+  };
+}
+// 船体：S=[z, はば, 上の高さ, 下の高さ] をなめらかに補間
+function hull(S, mat, paint, NA = 40, NR = 36) {
+  const g = gridGeo(NA, NR), P = g.attributes.position, col = new Float32Array(P.count * 3), cols = [0, 1, 2, 3].map(k => S.map(s => s[k]));
+  const RX = [0, .5, .88, 1, .93, .6, 0], RY = [1.12, 1.06, .92, .66, .42, .12, 0];
+  for (let i = 0; i <= NA; i++) {
+    const k = i / NA, [z, w, t, b] = cols.map(c => spl(c, k));
+    for (let j = 0; j < NR; j++) {
+      const h = j / NR * 2, side = h <= 1 ? 1 : -1, q = h <= 1 ? h : 2 - h, x = spl(RX, q) * w * side, y = b + (t - b) * spl(RY, q);
+      P.setXYZ(i * NR + j, x, y, z); paint(q, k).toArray(col, (i * NR + j) * 3);
+    }
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.computeVertexNormals();
+  const o = new THREE.Group(); o.add(new THREE.Mesh(g, mat));
+  for (const i of [0, NA]) { const pos = [], c = [], mid = V(0, (spl(cols[2], i / NA) + spl(cols[3], i / NA)) / 2, spl(cols[0], i / NA)); for (let j = 0; j < NR; j++) for (const v of [mid, V().fromBufferAttribute(P, i * NR + j), V().fromBufferAttribute(P, i * NR + (j + 1) % NR)]) { pos.push(v.x, v.y, v.z); c.push(.05, .06, .08); } const cg = new THREE.BufferGeometry(); cg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); cg.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); cg.computeVertexNormals(); o.add(new THREE.Mesh(cg, mat)); }
+  return o;
+}
+const UP = V(0, 1, 0), J = ['hip', 'chest', 'head', 'elb', 'hand', 'knee', 'foot'];
 // 姿勢ごとの関節の位置（右半身。左は反転）
 const POSE = {
-  ride: [V(0, 1.2, .72), V(0, 1.78, .3), V(0, 2.16, .12), V(.5, 1.45, .12), V(.4, 1.34, -.42), V(.44, 1.02, .16), V(.36, .5, .5)],
-  low: [V(0, 1.06, .9), V(0, 1.42, .34), V(0, 1.72, .02), V(.56, 1.24, .22), V(.4, 1.34, -.42), V(.52, 1.0, .22), V(.36, .5, .5)],
-  air: [V(0, 1.55, .85), V(0, 2.0, .36), V(0, 2.36, .16), V(.52, 1.7, .05), V(.4, 1.34, -.42), V(.42, 1.12, .42), V(.36, .55, .55)],
-  tuck: [V(0, 1.18, .62), V(0, 1.62, .16), V(0, 1.9, -.08), V(.52, 1.4, 0), V(.4, 1.34, -.42), V(.4, 1.25, .1), V(.36, .55, .5)],
-  super: [V(0, 1.75, 1.05), V(0, 1.85, .36), V(0, 2.1, .02), V(.44, 1.62, -.02), V(.4, 1.34, -.42), V(.24, 1.8, 1.6), V(.3, 1.95, 2.15)]
+  ride: [V(0, 1.2, .72), V(0, 1.76, .3), V(0, 2.2, .1), V(.54, 1.46, .1), V(.42, 1.34, -.42), V(.44, 1.04, .12), V(.38, .56, .52)],
+  low: [V(0, 1.06, .9), V(0, 1.4, .34), V(0, 1.76, .02), V(.6, 1.24, .2), V(.42, 1.34, -.42), V(.54, 1.02, .2), V(.38, .56, .52)],
+  air: [V(0, 1.55, .82), V(0, 2.0, .36), V(0, 2.42, .14), V(.56, 1.72, .05), V(.42, 1.34, -.42), V(.42, 1.14, .38), V(.38, .6, .56)],
+  banzai: [V(0, 1.6, .7), V(0, 2.2, .55), V(0, 2.68, .5), V(.68, 2.5, .45), V(.92, 3.0, .3), V(.4, 1.12, .4), V(.38, .58, .55)],
+  super: [V(0, 1.78, 1.05), V(0, 1.86, .34), V(0, 2.16, -.02), V(.5, 1.62, -.02), V(.42, 1.34, -.42), V(.24, 1.82, 1.65), V(.3, 1.95, 2.2)]
 };
 export function buildJet(main, accent, suit, helmet) {
   const g = new THREE.Group(), body = new THREE.Group(), rider = new THREE.Group(); g.add(body); body.add(rider); body.scale.setScalar(1.3);
-  add(body, loft([[1.75, .56, .52, -.05], [1.2, .64, .56, -.12], [.2, .68, .62, -.16], [-.7, .62, .7, -.14], [-1.4, .4, .74, .02], [-1.95, .05, .72, .42]], [main, main, accent, 0x22262e, 0x22262e]), M(0xffffff, { vertexColors: true, side: THREE.DoubleSide }));
-  add(body, loft([[.05, .3, 1.02, .5], [-.35, .4, 1.12, .5], [-.95, .36, .98, .5], [-1.6, .08, .74, .5]], [main, accent, main, main, main]), M(0xffffff, { vertexColors: true, side: THREE.DoubleSide }));
-  add(body, loft([[1.6, .24, .78, .4], [.9, .27, .92, .4], [.1, .22, .9, .4]], [0x22262e, 0x22262e, accent, 0x22262e, 0x22262e]), M(0xffffff, { vertexColors: true, side: THREE.DoubleSide }));
-  const dark = M(0x22262e), bar = new THREE.Group(); bar.position.set(0, 1.14, -.42); body.add(bar); const b1 = add(bar, cyl(.045, .045, 1.0, 6), dark, 0, .2, 0); b1.rotation.z = Math.PI / 2; add(bar, cyl(.05, .07, .3, 6), dark, 0, .08, 0);
-  for (const s of [-1, 1]) { add(body, box(.26, .1, 1.1), dark, s * .46, .58, .75); }
-  add(body, cyl(.14, .18, .3, 8), dark, 0, .15, 1.8).rotation.x = Math.PI / 2;
+  const C = c => new THREE.Color(c), cm = C(main), ca = C(accent), cs = C(suit), dk = C(0x14171d), sk = C(0xe0a078);
+  const paintM = gloss(0xffffff, .16, .15, { vertexColors: true, side: THREE.DoubleSide }), dark = gloss(0x14171d, .45), black = gloss(0x0c0e12, .08, .6);
+  body.add(hull([[1.82, .5, .5, -.02], [1.3, .64, .56, -.12], [.3, .68, .62, -.16], [-.6, .63, .7, -.14], [-1.3, .44, .74, .02], [-1.75, .22, .74, .22], [-2.02, .02, .7, .5]], paintM, (q, k) => q < .26 ? (q < .09 ? ca : cm) : q < .44 ? cm : q < .53 ? ca : q < .6 ? cm : dk));
+  body.add(hull([[.2, .2, .82, .5], [-.3, .4, 1.1, .5], [-.85, .42, 1.1, .5], [-1.3, .28, .92, .5], [-1.72, .03, .74, .6]], paintM, q => q < .2 ? ca : q < .25 ? dk : cm));
+  body.add(hull([[1.68, .2, .72, .4], [1.35, .28, .92, .4], [.75, .27, .96, .4], [.2, .2, .88, .4], [-.1, .14, .84, .4]], paintM, q => q > .34 && q < .42 ? ca : dk));
+  const bar = new THREE.Group(); bar.position.set(0, 1.14, -.42); body.add(bar);
+  const rod = (p, r, l, x, y, z, rz, m) => { const o = add(p, new THREE.CapsuleGeometry(r, l, 4, 12), m, x, y, z); o.rotation.z = rz; return o; };
+  rod(bar, .04, .82, 0, .2, 0, Math.PI / 2, dark); rod(bar, .07, .24, 0, .08, 0, 0, dark); for (const s of [-1, 1]) { rod(bar, .065, .2, s * .42, .2, 0, Math.PI / 2, black); rod(body, .075, 1.0, s * .48, .6, .75, 0, dark).rotation.x = Math.PI / 2; const mi = add(body, new THREE.SphereGeometry(.1, 16, 10), gloss(cm, .15, .2), s * .5, 1.02, -.8); mi.scale.set(1.3, .7, .8); }
+  add(body, new THREE.CylinderGeometry(.13, .19, .34, 20), black, 0, .15, 1.88).rotation.x = Math.PI / 2;
   // 乗り手
-  const sm = M(suit), vest = M(accent), skin = M(0xf0b98c), hm = M(helmet), seg = (r1, r2, m) => add(rider, cyl(r1, r2, 1, 7), m);
-  const torso = seg(.25, .2, vest), hips = add(rider, new THREE.IcosahedronGeometry(.23, 1), sm), neck = seg(.08, .1, skin), head = new THREE.Group(); rider.add(head); add(head, new THREE.IcosahedronGeometry(.24, 1), hm); add(head, box(.36, .13, .16), M(0x101820), 0, 0, -.16); add(head, box(.06, .1, .42), vest, 0, .21, 0);
-  const L = [-1, 1].map(s => ({ s, a: seg(.1, .085, sm), b: seg(.08, .06, sm), t: seg(.13, .1, sm), c: seg(.1, .075, sm), h: add(rider, new THREE.IcosahedronGeometry(.085, 0), dark), f: add(rider, box(.15, .12, .32), dark), sh: add(rider, new THREE.IcosahedronGeometry(.13, 0), vest), k: add(rider, new THREE.IcosahedronGeometry(.115, 0), sm) }));
-  const link = (m, a, b) => { tv.subVectors(b, a); const l = tv.length(); m.position.addVectors(a, b).multiplyScalar(.5); m.scale.y = l; m.quaternion.setFromUnitVectors(UP, tv.divideScalar(l)); };
-  const P = J.map((_, i) => POSE.ride[i].clone()), A = V(0, 0, 0), B = V(0, 0, 0), C = V(0, 0, 0), D = V(0, 0, 0); g.rotation.order = 'YXZ';
+  const skin = gloss(sk, .6), hm = gloss(helmet, .12, .25), cloth = gloss(0xffffff, .42, 0, { vertexColors: true }), vis = gloss(0x1a2a3a, .02, 1);
+  const torso = tube(rider, [.22, .24, .215, .28, .35, .34, .13], [.18, .185, .165, .23, .25, .2, .1], cloth, (t, th) => t < .34 ? (t > .28 ? dk : cs) : t < .88 ? (Math.abs(Math.sin(th)) < .2 ? dk : t > .7 && t < .77 ? C(0xf4f1ea) : ca) : cs, 24, 22);
+  const neck = tube(rider, [.12, .11, .11], [.12, .11, .11], skin, null, 6, 12);
+  const head = new THREE.Group(); rider.add(head);
+  const shell = add(head, new THREE.SphereGeometry(.25, 28, 20), hm); shell.scale.set(1, 1.02, 1.12);
+  add(head, new THREE.SphereGeometry(.256, 28, 12, Math.PI * 1.13, Math.PI * .74, Math.PI * .36, Math.PI * .24), vis).scale.set(1.02, 1.02, 1.14);
+  const chin = add(head, new THREE.TorusGeometry(.17, .055, 10, 20, Math.PI), hm, 0, -.11, -.1); chin.rotation.x = -Math.PI / 2;
+  add(head, new THREE.TorusGeometry(.253, .022, 8, 24, Math.PI), gloss(accent, .2), 0, .005, 0).rotation.y = Math.PI / 2;
+  const limbPaint = (t) => t > .9 ? dk : t > .47 && t < .55 ? ca : cs;
+  const L = [-1, 1].map(s => ({ s, arm: tube(rider, [.15, .135, .11, .115, .075], [.15, .135, .11, .115, .075], cloth, limbPaint), leg: tube(rider, [.19, .165, .125, .12, .075], [.19, .17, .13, .125, .08], cloth, limbPaint), h: add(rider, new THREE.SphereGeometry(.088, 14, 10), dark), f: add(rider, new THREE.CapsuleGeometry(.082, .2, 4, 12), dark), sh: add(rider, new THREE.SphereGeometry(.165, 18, 12), gloss(suit, .42)) }));
+  const P = J.map((_, i) => POSE.ride[i].clone()); g.rotation.order = 'YXZ';
+  const ske = [V(0, 0, 0), V(0, 0, 0), V(0, 0, 0), V(0, 0, 0)];
   return {
     g, body, rider,
     pose(kind, lean, k) { // lean: 体のかたむき（右が正）
-      const T = POSE[kind]; P.forEach((p, i) => p.lerp(T[i], k)); const [hip, chest, hd, elb, hand, knee, foot] = P, sh = (v, f) => v.x += lean * f;
-      const H = A.copy(hip), Ch = B.copy(chest), He = C.copy(hd); sh(H, .16); sh(Ch, .34); sh(He, .42); hips.position.copy(H); link(torso, H, Ch); link(neck, Ch, He); head.position.copy(He); head.rotation.set(0, -lean * .4, -lean * .25); bar.rotation.y = -lean * .4;
-      const c = Ch.clone(), h = H.clone();
-      for (const l of L) { const s = l.s, S = V(c.x + s * .28, c.y - .05, c.z), E = V(elb.x * s + lean * .2, elb.y, elb.z), N = V(hand.x * s, hand.y, hand.z + s * lean * .14), Hp = V(h.x + s * .14, h.y, h.z), K = V(knee.x * s + lean * .1, knee.y, knee.z), F = V(foot.x * s, foot.y, foot.z); link(l.a, S, E); link(l.b, E, N); link(l.t, Hp, K); link(l.c, K, F); l.sh.position.copy(S); l.h.position.copy(N); l.f.position.copy(F); l.k.position.copy(K); }
+      const T = POSE[kind]; P.forEach((p, i) => p.lerp(T[i], k)); const [hip, chest, hd, elb, hand, knee, foot] = P, sh = (v, f) => { const o = v.clone(); o.x += lean * f; return o; };
+      const H = sh(hip, .16), Ch = sh(chest, .34), He = sh(hd, .42), back = ske[0].subVectors(Ch, H).normalize();
+      const butt = H.clone().addScaledVector(back, -.14), waist = H.clone().lerp(Ch, .45); waist.z += .05; const top = Ch.clone().addScaledVector(back, .2);
+      torso([butt, waist, Ch.clone(), top]); const nk = He.clone().lerp(top, .35); neck([top.clone().addScaledVector(back, -.06), nk, He.clone()]);
+      head.position.copy(He); head.rotation.set(0, -lean * .4, -lean * .25); bar.rotation.y = -lean * .4;
+      for (const l of L) {
+        const s = l.s, S = V(Ch.x + s * .29, Ch.y, Ch.z), E = V(elb.x * s + lean * .2, elb.y, elb.z), N = V(hand.x * s, hand.y, hand.z + s * lean * .14), Hp = V(H.x + s * .14, H.y - .02, H.z), K = V(knee.x * s + lean * .1, knee.y, knee.z), F = V(foot.x * s, foot.y, foot.z);
+        l.arm([S, S.clone().lerp(E, .5), E, E.clone().lerp(N, .45), N]); l.leg([Hp, Hp.clone().lerp(K, .5), K, K.clone().lerp(F, .45), F]); l.sh.position.copy(S); l.h.position.copy(N); l.f.position.set(F.x, F.y - .04, F.z - .1); l.f.rotation.x = kind === 'super' ? .2 : Math.PI / 2;
+      }
     }
   };
 }

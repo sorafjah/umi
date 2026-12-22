@@ -13,6 +13,12 @@ let ratio = Math.min(devicePixelRatio || 1, 2);
 function size() { R.setPixelRatio(ratio); R.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); }
 addEventListener('resize', size); size();
 const hemi = new THREE.HemisphereLight(0xb9b4d6, 0x2a4a55, 2.1), sun = new THREE.DirectionalLight(0xffb070, 2.6), fill = new THREE.DirectionalLight(0xffe2c8, 1.6); sun.position.set(50, 60, -200); fill.position.set(-60, 90, 120); scene.add(hemi, sun, fill);
+{ // 船体やヘルメットに映りこむ夕空
+  const c = document.createElement('canvas'); c.width = 512; c.height = 256; const x = c.getContext('2d'), g = x.createLinearGradient(0, 0, 0, 256);
+  [[0, '#22385c'], [.3, '#6a5c82'], [.45, '#e08a68'], [.5, '#ffd49a'], [.52, '#245060'], [1, '#08202c']].forEach(a => g.addColorStop(...a)); x.fillStyle = g; x.fillRect(0, 0, 512, 256);
+  for (const [px, py, rr, col] of [[384, 116, 46, 'rgba(255,224,160,1)'], [110, 60, 70, 'rgba(255,255,255,.55)'], [250, 40, 40, 'rgba(220,235,255,.5)']]) { const q = x.createRadialGradient(px, py, 0, px, py, rr); q.addColorStop(0, col); q.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = q; x.fillRect(px - rr, py - rr, rr * 2, rr * 2); }
+  const t = new THREE.CanvasTexture(c); t.mapping = THREE.EquirectangularReflectionMapping; t.colorSpace = THREE.SRGBColorSpace; scene.environment = new THREE.PMREMGenerator(R).fromEquirectangular(t).texture;
+}
 const updateSea = buildSea(scene), { harbor, beam } = buildHarbor(); scene.add(harbor);
 const ME = buildJet(0xf4f1ea, 0xff5a2b, 0x1d3f63, 0xffc53d); scene.add(ME.g);
 const RV = [[0x2fa8d8, 0xfff1d6, 0x20303c, 0xffffff], [0x8a5bd6, 0xffd34d, 0x2b2140, 0x8a5bd6], [0x3fb56b, 0x173a28, 0x1c2a22, 0x3fb56b]].map(c => { const m = buildJet(...c); scene.add(m.g); return { m }; });
@@ -42,7 +48,7 @@ const GOAL = 5600, W = [
   [1720, 10, 'a'], [1880, -22, 'g'], [2040, 16, 'g'], [2300, 0, 'w'], [2480, 24, 'g'], [2640, -8, 'g'], [2820, -18, 'w'], [3000, 14, 'g'], [3150, 30, 'g'], [3300, -4, 'g'],
   [3460, -24, 'a'], [3620, 10, 'g'], [3780, 28, 'g'], [3960, 0, 'a'], [4110, -20, 'g'], [4270, 0, 'g'], [5000, 0, 'g'], [5140, 22, 'g'], [5280, -14, 'g'], [5420, 0, 'g'], [GOAL, 0, 'f']
 ], ROCK = [[1140, -8], [1295, 8], [1300, -44], [1445, -34], [1450, 34], [1620, -22], [1625, 38], [1800, 24], [1960, 22], [1965, -34], [2560, -16], [2565, 38], [2730, 14], [2910, 20], [2915, -36], [3075, -4], [3225, -14], [3230, 42], [3380, 14], [3540, 16], [3545, -40], [3700, -12], [3870, -14], [3875, 44], [4035, 24], [4040, -38], [4190, 14]];
-const EV = [[60, 'tip', 'スティックを 左右へ。アーチを くぐって 進もう'], [330, 'tip', '波を のぼるとき ジャンプボタンを おしつづけ、てっぺんで はなす！'], [690, 'tip', '空中で スティックを 上か下へ たおすと 宙返り！　着水のまえに はなそう'], [1010, 'mid', 0, 11], [1560, 'mid', 1, 12], [2110, 'whale'], [2230, 'mid', 1, 11], [2950, 'mid', 0, 13], [3420, 'mid', 1, 13], [3700, 'mid', 0, 14], [4240, 'big'], [5060, 'dolphin']];
+const EV = [[60, 'tip', 'スティックを 左右へ。アーチを くぐって 進もう'], [330, 'tip', '波を のぼるとき ジャンプボタンを おしつづけ、てっぺんで はなす！'], [690, 'tip', '空中で 左右は スピン、上下は ポーズ！　着水のまえに はなそう'], [1010, 'mid', 0, 11], [1560, 'mid', 1, 12], [2110, 'whale'], [2230, 'mid', 1, 11], [2950, 'mid', 0, 13], [3420, 'mid', 1, 13], [3700, 'mid', 0, 14], [4240, 'big'], [5060, 'dolphin']];
 const path = d => { for (let i = 1; i < W.length; i++) if (d < W[i][0]) { const a = W[i - 1], b = W[i], t = (d - a[0]) / (b[0] - a[0]); return lerp(a[1], b[1], t * t * (3 - 2 * t)); } return 0; };
 const objs = [];
 for (const [d, x, k] of W) if (k) { const m = k === 'g' ? buildGate(12, 0xff6a2b, 0xfff1d6) : k === 'f' ? buildGate(19, 0x20262e, 0xffffff, true) : k === 'a' ? rockArch() : buildWhale(); m.visible = false; scene.add(m); objs.push({ k, d, x, m }); }
@@ -53,7 +59,7 @@ let G, mode = 'title', time = 0, slow = 1, calm = store.get('calm', false), snd 
 const inp = { x: 0, y: 0, hold: false, boost: false };
 function reset() {
   objs.forEach(o => { o.done = false; o.m.visible = false; o.up = 0; }); trail = []; sea.ev.forEach(e => e.on = false); flung = null; ME.rider.visible = true; DOL.forEach(d => d.visible = false);
-  sea.t = 14; G = { x: 0, z: 0, y: sea.at(0, 0).h, vy: 0, yaw: 0, v: mode === 'title' ? 32 : 0, pitch: 0, roll: 0, fp: 0, fr: 0, wp: 0, wr: 0, spin: 0, air: 0, jumped: false, arm: false, held: 0, was: false, low: 0, gauge: 0, bt: 0, crash: 0, safe: 0, score: 0, streak: 0, tricks: 0, best: 0, bestName: 'なし', crashes: 0, i: 0, time: 0, storm: .08, count: 3.2, cn: 4, bigOn: false, bigDone: false, sun: 0, rank: 4, end: 0, dol: 0, C: { to: 9, since: 9 }, gy: 0, tipB: false };
+  sea.t = 14; G = { x: 0, z: 0, y: sea.at(0, 0).h, vy: 0, yaw: 0, v: mode === 'title' ? 32 : 0, pitch: 0, roll: 0, sp: 0, ws: 0, style: null, styles: {}, nj: 0, spin: 0, air: 0, jumped: false, arm: false, held: 0, was: false, low: 0, gauge: 0, bt: 0, crash: 0, safe: 0, score: 0, streak: 0, tricks: 0, best: 0, bestName: 'なし', crashes: 0, i: 0, time: 0, storm: .08, count: 3.2, cn: 4, bigOn: false, bigDone: false, sun: 0, rank: 4, end: 0, dol: 0, C: { to: 9, since: 9 }, gy: 0, tipB: false };
   RV.forEach((r, i) => Object.assign(r, { d: -2 + i * 3, x: [-7, 7, -14][i], off: [-4, 4.5, 0][i], y: 0, vy: 0, v: G.v, base: [38.5, 40, 41.5][i], fp: 0, sp: 0, yaw: 0, fin: 0, hop: 0 })); showScore();
 }
 const dist = () => -G.z;
@@ -84,18 +90,20 @@ function crest() {
 }
 const off = a => Math.abs(a - Math.round(a / TAU) * TAU);
 function crash(why, sub) {
-  if (G.crash > 0 || G.safe > 0) return; G.crash = 1.5; G.crashes++; G.bt = 0; G.streak = 0; G.jumped = false; G.fp = G.fr = G.wp = G.wr = 0; G.v *= .3; G.gauge = Math.max(0, G.gauge - .5); shake = 1.2; audio.fx('hit'); audio.fx('splash'); spray(G.x, G.y + .6, G.z, 70, 9, 11, .9); if (mode === 'play') say(why, sub, 'bad', 2);
+  if (G.crash > 0 || G.safe > 0) return; G.crash = 1.5; G.crashes++; G.bt = 0; G.streak = 0; G.jumped = false; G.sp = G.ws = 0; G.style = null; G.styles = {}; G.v *= .3; G.gauge = Math.max(0, G.gauge - .5); shake = 1.2; audio.fx('hit'); audio.fx('splash'); spray(G.x, G.y + .6, G.z, 70, 9, 11, .9); if (mode === 'play') say(why, sub, 'bad', 2);
   ME.rider.visible = false; const c = ME.rider.clone(); c.visible = true; c.scale.setScalar(1.3); c.position.set(G.x, G.y, G.z); scene.add(c); if (flung) scene.remove(flung.m); flung = { m: c, vx: (Math.random() - .5) * 8, vy: 13, vz: -9, t: 0 };
 }
-function land(sp) {
-  const mis = Math.max(off(G.fp), off(G.fr)), nf = Math.round(G.fp / TAU), nr = Math.round(G.fr / TAU), a = Math.abs(nf), b = Math.abs(nr), hard = cl(G.air / 1.4, .3, 1.5);
+const STYLE = { super: 'スーパーマン', banzai: 'ばんざい' };
+function land() {
+  const hard = cl(G.air / 1.4, .3, 1.5), n = Math.abs(Math.round(G.sp / TAU)), bad = off(G.sp) > 1.3, holding = G.style;
   spray(G.x, G.gy + .3, G.z, 34 * hard | 0, 7 + 4 * hard, 7 * hard + 2, .8, Math.sin(G.yaw) * G.v * .75, -Math.cos(G.yaw) * G.v * .75); audio.fx('splash', cl(hard, .3, 1)); shake = Math.max(shake, .45 * hard);
-  if (mis > 1.25) { G.why = 'land'; return crash('ドボーン！', '着水のまえに スティックを はなそう'); }
-  if (a + b) { const nm = n => ['', '', 'ダブル', 'トリプル', '4回転'][Math.min(n, 4)], t = [a ? nm(a) + (nf > 0 ? '後ろ宙返り' : '前宙返り') : '', b ? nm(b) + 'ひねり' : ''].filter(Boolean).join('＋'), p = (a + b) ** 2 * 300 + (a && b ? 500 : 0) + 200; point(p); G.tricks += a + b; if (p > G.best) { G.best = p; G.bestName = t; } charge(.4 * (a + b)); G.v += 5 + 2 * (a + b); audio.fx('trick'); if (mode === 'play') say(t + '！', '＋' + p, 'good', 1.5); }
-  G.fp = G.fr = G.wp = G.wr = 0; G.spin = 0;
+  if (bad || holding) return crash('ドボーン！', '着水のまえに スティックを はなそう');
+  const st = Object.keys(G.styles);
+  if (n || st.length) { const t = [...st.map(k => STYLE[k]), n ? n * 360 + 'スピン' : ''].filter(Boolean).join('＋'), c = n + st.length, p = 200 + n * n * 300 + st.reduce((a, k) => a + 400 + Math.round(G.styles[k] * 5) * 100, 0) + (c > 1 ? 500 : 0); point(p); G.tricks += c; if (p > G.best) { G.best = p; G.bestName = t; } charge(.4 * c); G.v += 5 + 2 * c; audio.fx('trick'); if (mode === 'play') say(t + '！', '＋' + p, 'good', 1.5); }
+  G.sp = G.ws = 0; G.spin = 0; G.styles = {};
 }
 // 自動操縦（タイトル画面と動作確認で使う）
-function auto() { const d = dist(), t = path(d + 45); inp.x = cl((t - G.x) / 22 - G.yaw * .5, -1, 1); inp.y = 0; const c = G.C; inp.hold = c.to < .9 && c.to > .05 || G.air > .2 && false; if (G.jumped && G.vy > -6 && G.air > .1) { inp.y = 1; inp.x = 0; } inp.boost = G.gauge >= 1 && G.air < .05; }
+function auto() { const d = dist(), t = path(d + 45); inp.x = cl((t - G.x) / 22 - G.yaw * .5, -1, 1); inp.y = 0; const c = G.C; inp.hold = c.to < .9 && c.to > .05 || G.air > .2 && false; if (G.jumped && G.air > .1) { inp.x = 0; const k = G.nj % 3; if (G.vy > -5 && G.air > .22) { if (k === 0) inp.x = 1; else inp.y = k === 1 ? -1 : 1; } } inp.boost = G.gauge >= 1 && G.air < .05; }
 
 // ───────── 1コマ進める
 function step(dt) {
@@ -116,7 +124,7 @@ function step(dt) {
   G.low += ((hold && !inAir ? 1 : 0) - G.low) * ease(hold ? 12 : 18, dt);
   if (hold) { if (!G.was) audio.fx('low'); if (!inAir) G.held += dt; }
   else if (G.was && act && G.crash <= 0) {
-    if (!inAir && G.held > .06) { const e = Math.min(C.to, C.since), big = C.k === 'big' && e < .8, p = e < .19, g = e < .45, up = big ? (p ? 27 : 23) : (p ? 17.5 : g ? 14.5 : 9.5) + (C.k ? 3 : 0); G.vy = up; G.y += .3; G.air = .13; G.jumped = true; G.arm = false; G.fp = G.fr = 0; audio.fx('jump', big ? 1.3 : 1); spray(G.x, G.y, G.z, p || big ? 34 : 14, 6, 8, .7, fx * G.v * .6, fz * G.v * .6); if (big) { G.slowT = 1.1; if (play) { say('いっけえええ！！', 'スティックで まわりまくれ！', 'good', 1.8); point(500); } } else if (p) { G.v += 4; charge(.12); point(100); if (play) say('さいこうの ジャンプ！', '', 'good small', .9); } else if (!g && play) say(C.to < C.since ? 'はやい！' : 'おそい！', '波の てっぺんで はなそう', 'small', .9); }
+    if (!inAir && G.held > .06) { const e = Math.min(C.to, C.since), big = C.k === 'big' && e < .8, p = e < .19, g = e < .45, up = big ? (p ? 27 : 23) : (p ? 17.5 : g ? 14.5 : 9.5) + (C.k ? 3 : 0); G.vy = up; G.y += .3; G.air = .13; G.jumped = true; G.arm = false; G.sp = G.ws = 0; G.styles = {}; G.nj++; audio.fx('jump', big ? 1.3 : 1); spray(G.x, G.y, G.z, p || big ? 34 : 14, 6, 8, .7, fx * G.v * .6, fz * G.v * .6); if (big) { G.slowT = 1.1; if (play) { say('いっけえええ！！', 'スティックで わざを きめろ！', 'good', 1.8); point(500); } } else if (p) { G.v += 4; charge(.12); point(100); if (play) say('さいこうの ジャンプ！', '', 'good small', .9); } else if (!g && play) say(C.to < C.since ? 'はやい！' : 'おそい！', '波の てっぺんで はなそう', 'small', .9); }
     G.held = 0;
   }
   G.was = hold;
@@ -133,13 +141,14 @@ function step(dt) {
   G.vy -= 20 * dt; G.y += G.vy * dt; const gv = (gr - G.gy) / dt; G.gy = gr;
   if (hold && G.air < .25 && !G.jumped && G.y - gr < 3) { G.y = gr; G.vy = 0; }
   if (G.y <= gr) { if (G.air > .3) land(); G.y = lerp(G.y, gr, ease(30, dt)); if (gr - G.y > 1) G.y = gr - 1; G.vy = cl(gv, -22, 10); G.air = 0; G.jumped = false; } else if (G.y > gr + .12) G.air += dt;
-  // 空中のわざ
-  const rate = 8.6;
+  // 空中のわざ：左右＝よこスピン、上＝スーパーマン、下＝ばんざい
+  const rate = 9;
   if (G.air > .12) {
-    if (Math.abs(inp.x) < .35) G.arm = true; const can = act && G.crash <= 0 && (G.jumped || G.y - gr > 2.5), ty = can && Math.abs(inp.y) > .5 && Math.abs(inp.y) >= Math.abs(inp.x) ? Math.sign(inp.y) : 0, tx = can && !ty && G.arm && G.jumped && Math.abs(inp.x) > .6 ? Math.sign(inp.x) : 0;
-    const go1 = (a, wv, t) => { if (t) wv += (t * rate - wv) * ease(14, dt); else { const g = Math.round((a + wv * .1) / TAU) * TAU; wv += (cl((g - a) * 9, -rate, rate) - wv) * ease(16, dt); } return [a + wv * dt, wv]; };
-    [G.fp, G.wp] = go1(G.fp, G.wp, ty); [G.fr, G.wr] = go1(G.fr, G.wr, -tx); const n = Math.floor(Math.abs(G.fp) / TAU + .5) + Math.floor(Math.abs(G.fr) / TAU + .5); if (n > G.spin) audio.fx('spin'); G.spin = n; G.trk = ty ? 1 : tx ? 2 : 0;
-  } else G.trk = 0;
+    if (Math.abs(inp.x) < .35) G.arm = true; const can = act && G.crash <= 0 && (G.jumped || G.y - gr > 2.5), vert = can && Math.abs(inp.y) > .5 && Math.abs(inp.y) >= Math.abs(inp.x), tx = can && !vert && G.arm && G.jumped && Math.abs(inp.x) > .6 ? Math.sign(inp.x) : 0;
+    if (tx) G.ws += (tx * rate - G.ws) * ease(14, dt); else { const g = Math.round((G.sp + G.ws * .1) / TAU) * TAU; G.ws += (cl((g - G.sp) * 9, -rate, rate) - G.ws) * ease(16, dt); } G.sp += G.ws * dt;
+    G.style = vert ? (inp.y < 0 ? 'super' : 'banzai') : null; if (G.style) { if (!G.styles[G.style]) audio.fx('spin'); G.styles[G.style] = Math.min(1.2, (G.styles[G.style] || 0) + dt); }
+    const n = Math.floor(Math.abs(G.sp) / TAU + .5); if (n > G.spin) audio.fx('spin'); G.spin = n;
+  } else G.style = null;
   G.pitch += ((inAir ? cl(G.vy * .022, -.4, .42) : Math.atan(slope) + (G.v > 45 ? .08 : 0) + .05) - G.pitch) * ease(inAir ? 4 : 13, dt); G.roll += ((inAir ? 0 : cl(Math.atan(side) * .8, -.5, .5)) - (tr ? 0 : cl(turn * .24 + (inAir ? 0 : inp.x * (act ? .22 : 0)), -.6, .6)) - G.roll) * ease(8, dt);
   G.safe = Math.max(0, G.safe - dt); if (G.crash > 0 && (G.crash -= dt) <= 0) { G.safe = 2; ME.rider.visible = true; G.v = Math.max(G.v, 20); }
   // 水しぶき
@@ -188,9 +197,9 @@ const fogA = new THREE.Color(0xb98a78), fogB = new THREE.Color(0x55686f); let le
 function draw(dt) {
   camera(dt); updateSea(G.x, G.z, cam); env.storm.value = G.storm; env.flash.value = flash * (calm ? .35 : 1);
   scene.fog.color.lerpColors(fogA, fogB, G.storm); scene.fog.density = lerp(.0016, .0021, G.storm); hemi.intensity = lerp(2.2, 2, G.storm) + flash * 2; sun.intensity = lerp(2.6, .8, G.storm); fill.intensity = lerp(1.7, 1.5, G.storm);
-  lean += (inp.x * (G.air > .2 && G.jumped ? .2 : 1) - lean) * ease(9, dt); ME.g.position.set(G.x, G.y - .12, G.z); ME.g.rotation.set(G.pitch, -G.yaw, G.roll); ME.body.position.y = .6 - G.low * .22; ME.body.rotation.set(G.fp, 0, G.fr); ME.body.position.y -= .6 * Math.cos(G.fp) * Math.cos(G.fr); ME.body.position.z = -.6 * Math.sin(G.fp); ME.g.visible = !(G.safe > 0 && Math.sin(time * 30) > .3);
-  ME.pose(G.trk === 1 ? 'tuck' : G.air > .25 ? (G.jumped && (G.slowT > 0 || G.vy < -4) && !G.trk && off(G.fp) < .3 ? 'super' : 'air') : G.low > .3 ? 'low' : G.bt > 0 ? 'low' : 'ride', lean, ease(13, dt));
-  for (const r of RV) { const v = mode !== 'title' && Math.abs(r.d - dist()) < 400 && Math.hypot(r.x - cam.position.x, -r.d - cam.position.z) > 3.6; r.m.g.visible = v; if (!v) continue; r.m.g.position.set(r.x, r.y - .12, -r.d); r.m.g.rotation.set(r.pt || 0, -r.yaw, -r.yaw * .6); r.m.body.rotation.x = r.fp; r.m.body.position.y = .6 - .6 * Math.cos(r.fp); r.m.pose(r.air > .2 ? r.sp ? 'tuck' : 'air' : 'ride', cl(r.yaw * 2, -1, 1), ease(10, dt)); }
+  lean += (inp.x * (G.air > .2 && G.jumped ? .2 : 1) - lean) * ease(9, dt); ME.g.position.set(G.x, G.y - .12, G.z); ME.g.rotation.set(G.pitch, -G.yaw, G.roll); ME.body.position.set(0, -G.low * .22, 0); ME.body.rotation.set(0, -G.sp, 0); ME.g.visible = !(G.safe > 0 && Math.sin(time * 30) > .3);
+  ME.pose(G.style || (G.air > .25 ? 'air' : G.low > .3 || G.bt > 0 ? 'low' : 'ride'), lean, ease(13, dt));
+  for (const r of RV) { const v = mode !== 'title' && Math.abs(r.d - dist()) < 400 && Math.hypot(r.x - cam.position.x, -r.d - cam.position.z) > 3.6; r.m.g.visible = v; if (!v) continue; r.m.g.position.set(r.x, r.y - .12, -r.d); r.m.g.rotation.set(r.pt || 0, -r.yaw, -r.yaw * .6); r.m.body.rotation.y = -r.fp; r.m.pose(r.air > .2 ? 'air' : 'ride', cl(r.yaw * 2, -1, 1), ease(10, dt)); }
   pg.attributes.position.needsUpdate = pg.attributes.q.needsUpdate = true; pm.uniforms.h.value = innerHeight * ratio * .9; pm.uniforms.c.value.setRGB(lerp(1, .84, G.storm), lerp(.94, .9, G.storm), lerp(.87, .92, G.storm));
   const T = [[G.x, G.z, Math.sin(G.yaw), -Math.cos(G.yaw), G.air > .12 ? 0 : .7], ...trail];
   for (let i = 0; i < NK; i++) { const p = T[Math.min(i, T.length - 1)], w = .45 + i * .075, f = Math.min(1, i / 5 + .15) * Math.max(0, 1 - i / NK) * (i < T.length ? 1 : 0) * p[4]; for (let j = 0; j < 3; j++) { const o = (j - 1) * w, x = p[0] - p[3] * o, z = p[1] + p[2] * o, k = i * 3 + j; kp[k * 3] = x; kp[k * 3 + 1] = sea.at(x, z).h + .1; kp[k * 3 + 2] = z; kc.set([1, .96, .9, f * (j === 1 ? .1 : .5)], k * 4); } } kg.attributes.position.needsUpdate = kg.attributes.color.needsUpdate = true;
@@ -244,4 +253,4 @@ let last = 0, acc = 0, cnt = 0;
 function advance(dt) { slow += ((G.slowT > 0 ? .55 : 1) - slow) * ease(8, dt); let r = dt * slow; while (r > 1e-5) { const h = Math.min(r, 1 / 60); step(h); r -= h; } }
 function frame(n) { requestAnimationFrame(frame); const raw = (n - last) / 1000, dt = cl(raw, .001, .05); last = n; if (paused) return; advance(dt); draw(dt); if (raw < .2) { acc += raw; if (++cnt === 90) { if (acc / 90 > .024 && ratio > .8) { ratio = Math.max(.8, ratio - .3); size(); } acc = cnt = 0; } } }
 reset(); opts(); best(); document.body.dataset.mode = 'title'; $('load').remove();
-if (window.__test) window.__g = { advance, draw, inp, sea, start, auto, objs, RV, cam(dt) { camera(dt); hud(dt); }, get G() { return G; }, get mode() { return mode; } }; else requestAnimationFrame(frame);
+if (window.__test) window.__g = { advance, draw, look(kind, ang, h, r) { ME.g.position.set(G.x, G.y + 1, G.z); ME.g.rotation.set(0, 0, 0); ME.body.position.set(0, 0, 0); ME.body.rotation.set(0, 0, 0); ME.g.visible = true; ME.pose(kind, 0, 1); updateSea(G.x, G.z, cam); cam.fov = 34; cam.updateProjectionMatrix(); cam.position.set(G.x + Math.sin(ang) * r, G.y + 1 + h, G.z + Math.cos(ang) * r); cam.lookAt(G.x, G.y + 2.4, G.z); R.render(scene, cam); }, inp, sea, start, auto, objs, RV, cam(dt) { camera(dt); hud(dt); }, get G() { return G; }, get mode() { return mode; } }; else requestAnimationFrame(frame);
