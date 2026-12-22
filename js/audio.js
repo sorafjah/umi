@@ -1,63 +1,57 @@
 // 音はすべてその場で合成（音声ファイルなし）
-let ac, out, mus, sfx, wind, sea, nb, on = true, step = 0, next = 0, mood = 0, timer;
+let ac, out, mus, sfx, wind, eng, nb, on = true, step = 0, next = 0, mood = 0;
 const hz = n => 440 * 2 ** ((n - 69) / 12);
-// 6/8拍子のオリジナル曲（ニ短調）。1小節=6つ
-const CH = [[38, 62, 65, 69], [36, 60, 64, 67], [34, 58, 62, 65], [33, 57, 61, 64], [38, 62, 65, 69], [41, 60, 65, 69], [31, 58, 62, 67], [33, 57, 61, 64]];
-const ME = [74, 0, 77, 76, 0, 74, 72, 0, 76, 79, 0, 0, 77, 0, 74, 70, 0, 74, 73, 0, 76, 69, 0, 0, 74, 0, 77, 81, 0, 79, 77, 0, 76, 77, 0, 72, 70, 0, 74, 79, 0, 77, 76, 0, 73, 69, 0, 0];
-const CG = [[38, 62, 66, 69], [43, 59, 62, 67], [45, 61, 64, 69], [38, 62, 66, 69]], MG = [78, 0, 81, 86, 0, 83, 83, 0, 79, 74, 0, 79, 81, 0, 76, 85, 0, 81, 86, 0, 0, 81, 0, 0];
-
+// 4/4拍子のオリジナル曲。1小節=16こ
+const CH = [[38, 62, 65, 69], [34, 58, 62, 65], [36, 60, 64, 67], [38, 62, 65, 69], [34, 58, 62, 65], [36, 60, 64, 67], [41, 60, 65, 69], [33, 57, 61, 64]];
+const m = s => s.trim().split(/\s+/).map(v => v === '.' ? 0 : +v);
+const ME = m(`74 . . 77 . . 81 . . . 79 77 . . 76 . 77 . . 74 . . 70 . . . . . 74 . 76 . 76 . . 79 . . 84 . . . 82 81 . . 79 . 81 . . . . . 77 . 74 . . . 72 . 74 .
+ 74 . . 77 . . 82 . . . 81 79 . . 77 . 79 . . 76 . . 84 . . . 82 81 . . 79 . 81 . . 77 . . 72 . . . 81 . . . 84 . 81 . . . 76 . 73 . 69 . . . 73 . 76 .`);
+const CG = [[41, 60, 65, 69], [36, 60, 64, 67], [38, 62, 65, 69], [34, 58, 62, 65]], MG = m(`81 . . 84 . . 89 . . . 88 86 . . 84 . 88 . . 84 . . 79 . . . 84 . 86 . 88 . 89 . . 86 . . 81 . . . 86 . 88 . 89 . 86 . . 82 . . 77 . . . 82 . 84 . 86 .`);
 function tone(f, t, d, type, v, dst = mus, slide) {
   const o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.setValueAtTime(f, t); if (slide) o.frequency.exponentialRampToValueAtTime(slide, t + d);
-  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + .012); g.gain.exponentialRampToValueAtTime(.0006, t + d); o.connect(g).connect(dst); o.start(t); o.stop(t + d + .02);
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + .008); g.gain.exponentialRampToValueAtTime(.0006, t + d); o.connect(g).connect(dst); o.start(t); o.stop(t + d + .02);
 }
-function noise(t, d, f0, f1, v, dst = sfx, type = 'lowpass', at = .01) {
+function noise(t, d, f0, f1, v, dst = sfx, type = 'lowpass', at = .006) {
   const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = nb; s.loop = true; f.type = type; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + d);
   g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + at); g.gain.exponentialRampToValueAtTime(.0006, t + d); s.connect(f).connect(g).connect(dst); s.start(t, Math.random()); s.stop(t + d + .02);
 }
-function loop(f, type) { const s = ac.createBufferSource(), q = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = nb; s.loop = true; q.type = type; q.frequency.value = f; q.Q.value = .8; g.gain.value = 0; s.connect(q).connect(g).connect(sfx); s.start(); return { q, g }; }
 function sched() {
-  if (!on || ac.state !== 'running') return;
-  if (next < ac.currentTime) next = ac.currentTime + .05;
-  while (next < ac.currentTime + .25) {
-    const T = next, joy = mood === 3, C = joy ? CG : CH, m = joy ? MG : ME, b = Math.floor(step / 6) % C.length, i = step % 6, c = C[b], e = 60 / (mood >= 2 ? 196 : 176);
-    if (i === 0) { tone(hz(c[0]), T, .8, 'triangle', .3); if (mood > 0) c.slice(1).forEach(n => tone(hz(n), T, e * 6.4, 'sawtooth', .018)); }
-    if (i === 3) tone(hz(c[0] + 7), T, .5, 'triangle', .2);
-    tone(hz(c[1 + [0, 1, 2, 1, 2, 1][i]]), T, .22, 'triangle', .055);
-    if (mood >= 1) { if (i === 0) tone(110, T, .22, 'sine', .4, mus, 42); if (i === 3 || (mood === 2 && i === 5)) noise(T, .12, 1800, 700, .09, mus); if (mood >= 2) noise(T, .04, 7000, 6000, .03, mus, 'highpass'); }
-    const n = m[step % m.length]; if (n && (mood > 0 || Math.floor(step / 48) % 2)) { tone(hz(n), T, .42, 'square', .036); tone(hz(n - 12), T, .5, 'triangle', .085); }
+  if (!on || ac.state !== 'running') return; if (next < ac.currentTime) next = ac.currentTime + .05;
+  while (next < ac.currentTime + .22) {
+    const T = next, joy = mood === 3, C = joy ? CG : CH, M = joy ? MG : ME, c = C[Math.floor(step / 16) % C.length], i = step % 16, e = 60 / (mood === 0 ? 118 : mood === 2 ? 156 : 148) / 4;
+    if (i % 2 === 0) tone(hz(c[0] + (i % 8 === 6 ? 12 : 0)), T, e * 1.8, 'sawtooth', mood ? .1 : .05);
+    if (i === 0) c.slice(1).forEach(n => tone(hz(n), T, e * 15, 'triangle', .035));
+    if ([0, 3, 6, 10, 12].includes(i)) c.slice(1).forEach(n => tone(hz(n), T, e * 1.7, 'sawtooth', .02));
+    tone(hz(c[1 + (i * 2 + (i >> 2)) % 3] + 12), T, e * 1.4, 'triangle', .035);
+    if (mood) { if (i % 4 === 0) tone(150, T, .16, 'sine', .5, mus, 42); if (i % 8 === 4) { noise(T, .16, 5200, 1400, .2, mus); tone(210, T, .08, 'triangle', .14, mus, 130); } noise(T, i % 4 === 2 ? .09 : .03, 9000, 8000, i % 4 === 2 ? .07 : .035, mus, 'highpass'); if (mood === 2 && i >= 12) tone(120 - (i - 12) * 14, T, .12, 'sine', .3, mus, 50); }
+    const n = M[step % M.length]; if (n) { tone(hz(n), T, e * 3.4, 'square', mood ? .04 : .022); tone(hz(n) * 1.005, T, e * 3.4, 'sawtooth', mood ? .028 : .012); }
     step++; next += e;
   }
 }
 export const audio = {
   start() {
-    if (ac) { ac.resume(); return; }
-    const A = window.AudioContext || window.webkitAudioContext; if (!A) return; ac = new A(); ac.resume();
-    const cp = ac.createDynamicsCompressor(); out = ac.createGain(); out.gain.value = on ? .8 : 0; out.connect(cp).connect(ac.destination);
-    mus = ac.createGain(); mus.gain.value = .75; mus.connect(out); sfx = ac.createGain(); sfx.gain.value = .9; sfx.connect(out);
+    if (ac) { ac.resume(); return; } const A = window.AudioContext || window.webkitAudioContext; if (!A) return; ac = new A(); ac.resume();
+    const cp = ac.createDynamicsCompressor(); out = ac.createGain(); out.gain.value = on ? .75 : 0; out.connect(cp).connect(ac.destination); mus = ac.createGain(); mus.gain.value = .7; mus.connect(out); sfx = ac.createGain(); sfx.gain.value = .9; sfx.connect(out);
     nb = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate); const d = nb.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-    wind = loop(500, 'bandpass'); sea = loop(260, 'lowpass'); timer = setInterval(sched, 60);
+    const s = ac.createBufferSource(), q = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = nb; s.loop = true; q.type = 'bandpass'; q.frequency.value = 600; g.gain.value = 0; s.connect(q).connect(g).connect(sfx); s.start(); wind = { q, g };
+    const f = ac.createBiquadFilter(), eg = ac.createGain(), o = [1, 1.5, .5].map(r => { const x = ac.createOscillator(); x.type = 'sawtooth'; x.frequency.value = 60 * r; x.connect(f); x.start(); return [x, r]; }); f.type = 'lowpass'; f.frequency.value = 500; eg.gain.value = 0; f.connect(eg).connect(sfx); eng = { o, f, g: eg }; setInterval(sched, 60);
   },
-  set(v) { on = v; if (ac) out.gain.setTargetAtTime(v ? .8 : 0, ac.currentTime, .05); },
+  set(v) { on = v; if (ac) out.gain.setTargetAtTime(v ? .75 : 0, ac.currentTime, .05); },
   pause(p) { if (ac) p ? ac.suspend() : ac.resume(); },
-  mood(m) { if (m !== mood) { mood = m; if (m === 3) step = 0; } },
-  tick(speed, gust, storm, calm) {
-    if (!ac) return; const t = ac.currentTime;
-    wind.g.gain.setTargetAtTime(.03 + speed * .0035 + gust * .3 + storm * .05, t, .2); wind.q.frequency.setTargetAtTime(380 + speed * 14 + gust * 700, t, .2); sea.g.gain.setTargetAtTime(calm ? .1 : .16 + speed * .006, t, .3);
+  mood(v) { if (v !== mood) { mood = v; step = 0; } },
+  tick(v, air, low, boost, vol) {
+    if (!ac) return; const t = ac.currentTime, f = 48 + v * 1.5 + (air ? 46 : 0) - low * 14 + boost * 26; eng.o.forEach(([o, r]) => o.frequency.setTargetAtTime(f * r, t, .07)); eng.f.frequency.setTargetAtTime(320 + v * 11 + boost * 700, t, .1); eng.g.gain.setTargetAtTime(vol * (air ? .035 : .06), t, .08);
+    wind.g.gain.setTargetAtTime(vol * (.03 + v * .0022 + (air ? .05 : 0)), t, .12); wind.q.frequency.setTargetAtTime(400 + v * 22, t, .15);
   },
   fx(n, v = 1) {
     if (!ac || ac.state !== 'running') return; const t = ac.currentTime;
     ({
-      splash() { noise(t, .9, 2600, 300, .5 * v); tone(80, t, .3, 'sine', .35 * v, sfx, 38); },
-      furl() { noise(t, .16, 900, 2600, .16, sfx, 'bandpass'); },
-      open() { noise(t, .22, 1500, 300, .5); tone(120, t, .16, 'sine', .3, sfx, 60); },
-      boost() { [62, 69, 74, 78].forEach((k, i) => tone(hz(k), t + i * .055, .4, 'triangle', .2, sfx)); noise(t, .9, 500, 3500, .22, sfx, 'bandpass', .15); },
-      get() { [81, 86, 90].forEach((k, i) => tone(hz(k), t + i * .07, .35, 'triangle', .22, sfx)); },
-      lose() { tone(190, t, .35, 'square', .12, sfx, 70); noise(t, .3, 900, 200, .4); },
-      hit() { noise(t, .6, 700, 90, .9); tone(90, t, .5, 'sine', .7, sfx, 30); },
-      warn() { [0, .2].forEach(d => { tone(hz(81), t + d, .16, 'square', .09, sfx); tone(hz(76), t + d, .16, 'square', .07, sfx); }); },
-      thunder() { noise(t + .25, 2.8, 420, 50, .9 * v, sfx, 'lowpass', .06); },
-      rumble() { noise(t, 6, 60, 170, .9, sfx, 'lowpass', 3); },
-      bell() { [0, .7].forEach(d => [587, 1410, 2380].forEach((f, i) => tone(f, t + d, 1.6 - i * .4, 'sine', .2 / (i + 1), sfx))); }
+      splash() { noise(t, .8, 3200, 260, .55 * v); tone(95, t, .28, 'sine', .4 * v, sfx, 36); }, low() { noise(t, .12, 500, 1500, .14, sfx, 'bandpass'); },
+      jump() { noise(t, .5, 500, 4200, .3 * v, sfx, 'bandpass', .05); tone(170, t, .4, 'triangle', .2 * v, sfx, 640); }, spin() { noise(t, .22, 900, 2600, .2, sfx, 'bandpass', .08); },
+      trick() { [74, 81, 86, 93].forEach((k, i) => tone(hz(k), t + i * .05, .4, 'square', .075, sfx)); }, gate() { tone(hz(76 + Math.min(v, 10) * 2), t, .3, 'triangle', .26, sfx); tone(hz(83 + Math.min(v, 10) * 2), t + .07, .35, 'triangle', .22, sfx); },
+      boost() { noise(t, 1.3, 300, 5200, .4, sfx, 'bandpass', .1); tone(90, t, .8, 'sawtooth', .16, sfx, 420); }, full() { [86, 93].forEach((k, i) => tone(hz(k), t + i * .09, .3, 'sine', .2, sfx)); },
+      hit() { noise(t, .7, 900, 90, .9); tone(110, t, .5, 'sine', .7, sfx, 30); }, bump() { tone(140, t, .14, 'square', .13, sfx, 70); }, count() { tone(hz(69), t, .3, 'square', .13, sfx); }, go() { tone(hz(81), t, .8, 'square', .15, sfx); },
+      thunder() { noise(t + .25, 2.8, 420, 50, .8, sfx, 'lowpass', .06); }, rumble() { noise(t, 6, 60, 190, .9, sfx, 'lowpass', 3); }, whale() { tone(190, t, 1.6, 'sine', .3, sfx, 420); tone(285, t + .3, 1.5, 'sine', .12, sfx, 150); }, goal() { [77, 81, 84, 89, 84, 89].forEach((k, i) => { tone(hz(k), t + i * .11, .5, 'square', .08, sfx); tone(hz(k - 12), t + i * .11, .5, 'triangle', .16, sfx); }); }
     })[n]();
   }
 };

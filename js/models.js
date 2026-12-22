@@ -1,4 +1,4 @@
-// 船・荷物・岩・灯台などの形
+// ジェットスキー・ゲート・岩・クジラ・港などの形
 import * as THREE from 'three';
 const M = (c, o) => new THREE.MeshLambertMaterial({ color: c, flatShading: true, ...o });
 const add = (p, g, m, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); p.add(o); return o; };
@@ -9,56 +9,70 @@ export function glow(color, size) {
   g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(.2, 'rgba(255,255,255,.55)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64);
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), color, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); s.scale.setScalar(size); return s;
 }
-export function crate(s = .82) {
-  const g = new THREE.Group(), w = M(0xc98a45), d = M(0x7d4a20); add(g, box(s, s, s), w);
-  const t = s * .14, h = s / 2;
-  for (const a of [-1, 1]) for (const b of [-1, 1]) { add(g, box(s * 1.06, t, t), d, 0, a * h, b * h); add(g, box(t, s * 1.06, t), d, a * h, 0, b * h); add(g, box(t, t, s * 1.06), d, a * h, b * h, 0); }
-  return g;
+// 断面をつないで船体の形を作る。S=[z, はば, 上の高さ, 下の高さ]
+function loft(S, cols) {
+  const pos = [], col = [], ring = ([z, w, t, b]) => [[0, t + w * .12], [w * .62, t], [w, t - (t - b) * .32], [w * .93, t - (t - b) * .52], [w * .55, b + (t - b) * .14], [0, b]].map(([x, y]) => [x, y, z]), C = cols.map(c => new THREE.Color(c));
+  const quad = (a, b, c, d, k) => { pos.push(...a, ...b, ...c, ...a, ...c, ...d); for (let i = 0; i < 6; i++) col.push(k.r, k.g, k.b); }, F = v => [-v[0], v[1], v[2]];
+  S.forEach((s, i) => { if (!i) return; const A = ring(S[i - 1]), B = ring(s); for (let j = 0; j < 5; j++) { quad(A[j], A[j + 1], B[j + 1], B[j], C[j]); quad(F(A[j]), F(B[j]), F(B[j + 1]), F(A[j + 1]), C[j]); } });
+  const T = ring(S[0]); for (let j = 0; j < 5; j++) quad(T[j], F(T[j]), F(T[j + 1]), T[j + 1], C[j]);
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals(); return g;
 }
-export function buildShip() {
-  const ship = new THREE.Group();
-  // 船体：前後の断面をつないで作る（前は -z）
-  const S = [[6.2, 1.75, 2.75], [4.6, 2.15, 2.3], [2, 2.4, 1.95], [-1, 2.35, 1.9], [-3.6, 1.9, 2.15], [-5.6, 1.1, 2.65], [-7.3, .08, 3.3]];
-  const ring = ([z, w, top]) => [[w * 1.04, top], [w * 1.02, top - .5], [w, .75], [w * .86, -.2], [w * .45, -1.1], [0, -1.5]].map(([x, y]) => [x, y, z + (z < -5 && y < 1 ? (1 - y) * .55 : 0)]);
-  const cols = [0xf3e2c0, 0xb8322a, 0x6b3a1e, 0x54301b, 0x3f2616].map(c => new THREE.Color(c)), pos = [], col = [];
-  const quad = (a, b, c, d, k) => { pos.push(...a, ...b, ...c, ...a, ...c, ...d); for (let i = 0; i < 6; i++) col.push(k.r, k.g, k.b); };
-  const flip = v => [-v[0], v[1], v[2]];
-  for (let i = 0; i < S.length - 1; i++) { const A = ring(S[i]), B = ring(S[i + 1]); for (let j = 0; j < 5; j++) { quad(A[j], A[j + 1], B[j + 1], B[j], cols[j]); quad(flip(A[j]), flip(B[j]), flip(B[j + 1]), flip(A[j + 1]), cols[j]); } }
-  const T = ring(S[0]); for (let j = 0; j < 5; j++) quad(T[j], flip(T[j]), flip(T[j + 1]), T[j + 1], cols[j]);
-  const hg = new THREE.BufferGeometry(); hg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); hg.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); hg.computeVertexNormals();
-  add(ship, hg, M(0xffffff, { vertexColors: true, side: THREE.DoubleSide }));
-  const ds = new THREE.Shape(); S.forEach(([z, w], i) => ds[i ? 'lineTo' : 'moveTo'](w, z)); [...S].reverse().forEach(([z, w]) => ds.lineTo(-w, z));
-  const dk = add(ship, new THREE.ShapeGeometry(ds), M(0xc79a63, { side: THREE.DoubleSide }), 0, 1.35); dk.rotation.x = Math.PI / 2;
-  for (let x = -2; x <= 2; x += .5) add(ship, box(.04, .02, 8), M(0x8d6236), x * .85, 1.37, .5);
-  const wood = M(0x5d3a20);
-  add(ship, cyl(.16, .24, 8, 7), wood, 0, 4.6, -1.4); const yard = add(ship, cyl(.1, .1, 6.2, 6), wood, 0, 7.6, -1.5); yard.rotation.z = Math.PI / 2;
-  const bs = add(ship, cyl(.08, .15, 4.2, 6), wood, 0, 3.7, -8.4); bs.rotation.x = -1.2;
-  // 帆（しま模様）
-  const cv = document.createElement('canvas'); cv.width = 224; cv.height = 64; const x2 = cv.getContext('2d'); for (let i = 0; i < 7; i++) { x2.fillStyle = i % 2 ? '#c8372c' : '#fff1d6'; x2.fillRect(i * 32, 0, 32, 64); }
-  const st = new THREE.CanvasTexture(cv); st.colorSpace = THREE.SRGBColorSpace;
-  const sg = new THREE.PlaneGeometry(5.6, 4.7, 12, 8), sail = add(ship, sg, new THREE.MeshLambertMaterial({ map: st, side: THREE.DoubleSide, emissive: 0x40261a }), 0, 0, -1.6), base = sg.attributes.position.array.slice();
-  const flag = add(ship, new THREE.PlaneGeometry(1.5, .7, 6, 1), new THREE.MeshLambertMaterial({ color: 0xffc53d, side: THREE.DoubleSide, emissive: 0x553300 }), 0, 8.9, -1.4), fb = flag.geometry.attributes.position.array.slice();
-  // 船長
-  const cap = new THREE.Group(); cap.position.set(0, 1.35, 5.1); ship.add(cap);
-  add(cap, cyl(.3, .42, 1, 8), M(0x23466e), 0, .6); add(cap, new THREE.IcosahedronGeometry(.34, 1), M(0xf2bd91), 0, 1.36); add(cap, cyl(.52, .46, .16, 10), M(0xfff4df), 0, 1.62); add(cap, cyl(.36, .4, .24, 10), M(0xfff4df), 0, 1.76);
-  const wheel = add(ship, new THREE.TorusGeometry(.48, .07, 6, 12), wood, 0, 2.3, 4.45); for (let i = 0; i < 3; i++) add(wheel, box(1.25, .07, .07), wood).rotation.z = i * Math.PI / 3; add(ship, box(.16, 1, .16), wood, 0, 1.8, 4.35);
-  // ランタン
-  for (const s of [-1, 1]) { add(ship, cyl(.05, .05, 1), wood, s * 1.6, 3.1, 6); add(ship, box(.3, .4, .3), new THREE.MeshBasicMaterial({ color: 0xffd98a }), s * 1.6, 3.75, 6); const g = glow(0xff9c3a, 2.6); g.position.set(s * 1.6, 3.75, 6); ship.add(g); }
-  const crates = []; for (let k = 0; k < 12; k++) { const c = crate(); c.position.set(((k % 4) - 1.5) * .95, 1.78, 3.35 - Math.floor(k / 4) * .98); c.rotation.y = (k * 7 % 5 - 2) * .04; ship.add(c); crates.push(c); }
-  ship.rotation.order = 'YXZ';
+const V = (x, y, z) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0), tv = V(0, 0, 0), J = ['hip', 'chest', 'head', 'elb', 'hand', 'knee', 'foot'];
+// 姿勢ごとの関節の位置（右半身。左は反転）
+const POSE = {
+  ride: [V(0, 1.2, .72), V(0, 1.78, .3), V(0, 2.16, .12), V(.5, 1.45, .12), V(.4, 1.34, -.42), V(.44, 1.02, .16), V(.36, .5, .5)],
+  low: [V(0, 1.06, .9), V(0, 1.42, .34), V(0, 1.72, .02), V(.56, 1.24, .22), V(.4, 1.34, -.42), V(.52, 1.0, .22), V(.36, .5, .5)],
+  air: [V(0, 1.55, .85), V(0, 2.0, .36), V(0, 2.36, .16), V(.52, 1.7, .05), V(.4, 1.34, -.42), V(.42, 1.12, .42), V(.36, .55, .55)],
+  tuck: [V(0, 1.18, .62), V(0, 1.62, .16), V(0, 1.9, -.08), V(.52, 1.4, 0), V(.4, 1.34, -.42), V(.4, 1.25, .1), V(.36, .55, .5)],
+  super: [V(0, 1.75, 1.05), V(0, 1.85, .36), V(0, 2.1, .02), V(.44, 1.62, -.02), V(.4, 1.34, -.42), V(.24, 1.8, 1.6), V(.3, 1.95, 2.15)]
+};
+export function buildJet(main, accent, suit, helmet) {
+  const g = new THREE.Group(), body = new THREE.Group(), rider = new THREE.Group(); g.add(body); body.add(rider); body.scale.setScalar(1.3);
+  add(body, loft([[1.75, .56, .52, -.05], [1.2, .64, .56, -.12], [.2, .68, .62, -.16], [-.7, .62, .7, -.14], [-1.4, .4, .74, .02], [-1.95, .05, .72, .42]], [main, main, accent, 0x22262e, 0x22262e]), M(0xffffff, { vertexColors: true, side: THREE.DoubleSide }));
+  add(body, loft([[.05, .3, 1.02, .5], [-.35, .4, 1.12, .5], [-.95, .36, .98, .5], [-1.6, .08, .74, .5]], [main, accent, main, main, main]), M(0xffffff, { vertexColors: true, side: THREE.DoubleSide }));
+  add(body, loft([[1.6, .24, .78, .4], [.9, .27, .92, .4], [.1, .22, .9, .4]], [0x22262e, 0x22262e, accent, 0x22262e, 0x22262e]), M(0xffffff, { vertexColors: true, side: THREE.DoubleSide }));
+  const dark = M(0x22262e), bar = new THREE.Group(); bar.position.set(0, 1.14, -.42); body.add(bar); const b1 = add(bar, cyl(.045, .045, 1.0, 6), dark, 0, .2, 0); b1.rotation.z = Math.PI / 2; add(bar, cyl(.05, .07, .3, 6), dark, 0, .08, 0);
+  for (const s of [-1, 1]) { add(body, box(.26, .1, 1.1), dark, s * .46, .58, .75); }
+  add(body, cyl(.14, .18, .3, 8), dark, 0, .15, 1.8).rotation.x = Math.PI / 2;
+  // 乗り手
+  const sm = M(suit), vest = M(accent), skin = M(0xf0b98c), hm = M(helmet), seg = (r1, r2, m) => add(rider, cyl(r1, r2, 1, 7), m);
+  const torso = seg(.25, .2, vest), hips = add(rider, new THREE.IcosahedronGeometry(.23, 1), sm), neck = seg(.08, .1, skin), head = new THREE.Group(); rider.add(head); add(head, new THREE.IcosahedronGeometry(.24, 1), hm); add(head, box(.36, .13, .16), M(0x101820), 0, 0, -.16); add(head, box(.06, .1, .42), vest, 0, .21, 0);
+  const L = [-1, 1].map(s => ({ s, a: seg(.1, .085, sm), b: seg(.08, .06, sm), t: seg(.13, .1, sm), c: seg(.1, .075, sm), h: add(rider, new THREE.IcosahedronGeometry(.085, 0), dark), f: add(rider, box(.15, .12, .32), dark), sh: add(rider, new THREE.IcosahedronGeometry(.13, 0), vest), k: add(rider, new THREE.IcosahedronGeometry(.115, 0), sm) }));
+  const link = (m, a, b) => { tv.subVectors(b, a); const l = tv.length(); m.position.addVectors(a, b).multiplyScalar(.5); m.scale.y = l; m.quaternion.setFromUnitVectors(UP, tv.divideScalar(l)); };
+  const P = J.map((_, i) => POSE.ride[i].clone()), A = V(0, 0, 0), B = V(0, 0, 0), C = V(0, 0, 0), D = V(0, 0, 0); g.rotation.order = 'YXZ';
   return {
-    ship, crates, wheel,
-    pose(t, fold, gust, lean) {
-      const p = sg.attributes.position;
-      for (let i = 0; i < p.count; i++) {
-        const X = base[i * 3], v = .5 - base[i * 3 + 1] / 4.7, u = X / 5.6, open = 1 - fold;
-        p.setXYZ(i, X * (1 - .1 * v * open), 7.5 - v * (4.7 * open + .45), -Math.cos(u * Math.PI) * Math.sin(Math.min(1, v * 1.15) * Math.PI * .85) * (1.5 * open + .25) + Math.sin(t * 17 + v * 7 + u * 5) * (.05 + gust * .28) * v * open);
-      }
-      p.needsUpdate = true; sg.computeVertexNormals();
-      const q = flag.geometry.attributes.position; for (let i = 0; i < q.count; i++) { const a = fb[i * 3] + .75; q.setXYZ(i, Math.sin(t * 9 - a * 3) * .2 * a, fb[i * 3 + 1], -a); } q.needsUpdate = true;
-      wheel.rotation.z = -lean * 2.5; cap.rotation.z = -lean * .25;
+    g, body, rider,
+    pose(kind, lean, k) { // lean: 体のかたむき（右が正）
+      const T = POSE[kind]; P.forEach((p, i) => p.lerp(T[i], k)); const [hip, chest, hd, elb, hand, knee, foot] = P, sh = (v, f) => v.x += lean * f;
+      const H = A.copy(hip), Ch = B.copy(chest), He = C.copy(hd); sh(H, .16); sh(Ch, .34); sh(He, .42); hips.position.copy(H); link(torso, H, Ch); link(neck, Ch, He); head.position.copy(He); head.rotation.set(0, -lean * .4, -lean * .25); bar.rotation.y = -lean * .4;
+      const c = Ch.clone(), h = H.clone();
+      for (const l of L) { const s = l.s, S = V(c.x + s * .28, c.y - .05, c.z), E = V(elb.x * s + lean * .2, elb.y, elb.z), N = V(hand.x * s, hand.y, hand.z + s * lean * .14), Hp = V(h.x + s * .14, h.y, h.z), K = V(knee.x * s + lean * .1, knee.y, knee.z), F = V(foot.x * s, foot.y, foot.z); link(l.a, S, E); link(l.b, E, N); link(l.t, Hp, K); link(l.c, K, F); l.sh.position.copy(S); l.h.position.copy(N); l.f.position.copy(F); l.k.position.copy(K); }
     }
   };
+}
+// くぐるゲート（空気でふくらんだアーチ）
+export function buildGate(r, a, b, goal) {
+  const g = new THREE.Group(), ge = new THREE.TorusGeometry(r, goal ? 1.7 : 1.15, 10, 36, Math.PI), n = ge.attributes.position.count, col = new Float32Array(n * 3), A = new THREE.Color(a), B = new THREE.Color(b);
+  for (let i = 0; i < n; i++) { const k = Math.floor((i % 37) / 36 * 8.99) % 2 ? A : B; col.set([k.r, k.g, k.b], i * 3); } ge.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  const m = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x553322 }), t = add(g, ge, m); t.scale.y = goal ? 1.15 : 1.05;
+  for (const s of [-1, 1]) { add(g, cyl(2, 2.3, 3, 10), M(a), s * r, -.3, 0); const l = glow(goal ? 0xffe28a : 0xffb347, goal ? 12 : 8); l.position.set(s * r, 2.4, 0); g.add(l); }
+  g.userData.m = m; return g;
+}
+export function rockArch() {
+  const g = new THREE.Group(), ge = new THREE.TorusGeometry(19, 6, 7, 18, Math.PI), p = ge.attributes.position, mp = {}; let s = 77; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < p.count; i++) { const k = [p.getX(i), p.getY(i), p.getZ(i)].map(v => v.toFixed(1)).join(), o = mp[k] ??= [(r() - .5) * 3.4, (r() - .5) * 3.4, (r() - .5) * 4]; p.setXYZ(i, p.getX(i) + o[0], p.getY(i) * 1.05 + o[1], p.getZ(i) * 1.35 + o[2]); } ge.computeVertexNormals();
+  add(g, ge, M(0x51495a, { side: THREE.DoubleSide }), 0, -2, 0); for (const q of [-1, 1]) { const b = rock(q * .1 + .3); b.scale.set(.75, .5, .75); b.position.set(q * 25, -2, 3); g.add(b); } return g;
+}
+export const WH = { rx: 9, ry: 12, rz: 27, cy: -5 };
+export function buildWhale() {
+  const g = new THREE.Group(), ge = new THREE.SphereGeometry(1, 28, 20), p = ge.attributes.position, col = new Float32Array(p.count * 3), A = new THREE.Color(0x2e5877), B = new THREE.Color(0xcfe0e2);
+  for (let i = 0; i < p.count; i++) { const k = p.getY(i) < -.12 ? B : A; col.set([k.r, k.g, k.b], i * 3); } ge.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  const b = add(g, ge, M(0xffffff, { vertexColors: true, flatShading: false }), 0, WH.cy, 0); b.scale.set(WH.rx, WH.ry, WH.rz); const dk = M(0x264b66);
+  for (const s of [-1, 1]) { const f = add(g, new THREE.SphereGeometry(1, 10, 8), dk, s * 13, -.6, -9); f.scale.set(7, .6, 2.6); f.rotation.set(0, s * -.5, s * .16); const t = add(g, new THREE.SphereGeometry(1, 10, 8), dk, s * 4.6, 2.2, 33); t.scale.set(5.6, .6, 2.6); t.rotation.set(-.2, s * -.5, s * .25); add(g, new THREE.IcosahedronGeometry(.5, 1), M(0x101820), s * 8.2, .6, -13); }
+  add(g, cyl(1.2, 3.4, 11, 8), dk, 0, -.8, 28).rotation.x = 1.25; for (let i = 0; i < 9; i++) { const q = add(g, new THREE.IcosahedronGeometry(.42, 0), M(0xb9d0d6), (i * 37 % 9 - 4) * .8, 0, -16 + (i * 23 % 13) * 1.5), r2 = (q.position.x / WH.rx) ** 2 + (q.position.z / WH.rz) ** 2; q.position.y = WH.cy + WH.ry * Math.sqrt(1 - r2); q.scale.y = .4; } return g;
+}
+export function buildDolphin() {
+  const g = new THREE.Group(), m = M(0x5d8fae, { flatShading: false }), b = add(g, new THREE.SphereGeometry(1, 12, 10), m); b.scale.set(.5, .55, 1.7); const n = add(g, new THREE.ConeGeometry(.2, .9, 7), m, 0, -.1, -1.9); n.rotation.x = -Math.PI / 2; const f = add(g, new THREE.ConeGeometry(.32, .9, 4), m, 0, .7, .15); f.rotation.x = .5; const t = add(g, box(1.5, .12, .5), m, 0, 0, 1.8); return g;
 }
 export function rock(seed) {
   const g = new THREE.Group(); let s = seed * 999 + 1; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
@@ -68,11 +82,6 @@ export function rock(seed) {
     const m = add(g, ge, M(i % 2 ? 0x4c4653 : 0x3b3744), i ? (r() - .5) * 13 : 0, i ? -2 : 0, i ? (r() - .5) * 11 : 0); i ? m.scale.set(4 + r() * 2, 9 + r() * 4, 4 + r() * 2) : m.scale.set(6, 17, 6); m.rotation.y = r() * 6;
   }
   return g;
-}
-export function floatCrate() {
-  const g = new THREE.Group(), c = crate(1.9); g.add(c);
-  const b = add(g, cyl(.35, .9, 22, 10), new THREE.MeshBasicMaterial({ color: 0xffc94d, transparent: true, opacity: .34, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }), 0, 11); b.geometry.deleteAttribute('uv');
-  const s = glow(0xffb52e, 9); s.position.y = 1; g.add(s); g.userData.box = c; return g;
 }
 export function buildHarbor() {
   const g = new THREE.Group(), stone = M(0x6d6470), grass = M(0x5c7a4b), white = M(0xfff3e0), red = M(0xc8372c);

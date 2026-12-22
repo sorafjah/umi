@@ -1,4 +1,4 @@
-// 海と空：同じ波の式を、見た目（シェーダー）と船のゆれ（JS）の両方で使う
+// 海と空：同じ波の式を、見た目（シェーダー）と乗り物の動き（JS）の両方で使う
 import * as THREE from 'three';
 
 // 基本の波 [向きx, 向きz, 波長, 高さ, 速さ]（手前=+z へ進んでくる）
@@ -7,7 +7,7 @@ const BASE = [[.1, 1, 120, 5, 9], [-.35, .94, 67, 1.5, 8], [.6, .8, 37, .62, 7],
 
 export const sea = {
   t: 0, amp: 1,
-  ev: [0, 1, 2].map(() => ({ on: false, dx: 0, dz: 1, off: 0, A: 0, s: 20 })), // 横波・大波
+  ev: [0, 1, 2].map(() => ({ on: false, dx: 0, dz: 1, off: 0, A: 0, s: 20 })), // 大きめの波・大波
   at(x, z) { // 高さと傾き
     let h = 0, gx = 0, gz = 0;
     BASE.forEach((b, i) => {
@@ -24,7 +24,7 @@ export const sea = {
   },
   crest(x, z, vx, vz) { // いちばん大きな波のてっぺんまで／てっぺんから、の秒数
     const b = BASE[0], T = 2 * Math.PI, th = b.kx * x + b.kz * z - b.w * this.t;
-    const r = Math.max(.12, b.w - (b.kx * vx + b.kz * vz)), a = (((th - Math.PI / 2) % T) + T) % T;
+    const r = Math.max(.3, b.w - (b.kx * vx + b.kz * vz)), a = (((th - Math.PI / 2) % T) + T) % T;
     return { to: a / r, since: (T - a) / r };
   }
 };
