@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<title>あらしの船長</title>
+<meta name="description" content="夕方の荒れた海を帆船で進み、大波をのりこえて灯台の港まで荷物を届ける3Dゲーム。">
+<meta name="claude:search" content="夕方の荒れた海を帆船で進む3Dアクションゲーム。大波をのりこえ、灯台の港まで荷物をとどける。スティックで船の向きをかえ、帆ボタンを押して波のてっぺんではなすと加速する。スマホ・タブレット・PC向け。海、船、波のり、sailing game。">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&family=Dela+Gothic+One&display=swap">
+<style>
+:root{--cream:#fff1d6;--red:#c8372c;--gold:#ffc53d;--ink:#122833;--l:env(safe-area-inset-left,0px);--r:env(safe-area-inset-right,0px);--t:env(safe-area-inset-top,0px);--b:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box;margin:0;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+html,body{position:fixed;inset:0;overflow:hidden;background:#3b3a4c;color:var(--cream);font:700 16px/1.5 "BIZ UDPGothic",sans-serif;touch-action:none}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;touch-action:manipulation}button:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+#c{position:absolute;inset:0;width:100%;height:100%;display:block}
+#load{position:absolute;inset:0;display:grid;place-items:center;background:#3b3a4c;z-index:9}
+.hud{display:none}[data-mode=play] .hud{display:block}
+.d{font-family:"Dela Gothic One","BIZ UDPGothic",sans-serif;font-weight:400}
+.big{background:var(--red);color:var(--cream);font-size:22px;padding:12px 38px;border-radius:14px;box-shadow:0 5px 0 #7d1d16;min-height:56px}.big:active{transform:translateY(4px);box-shadow:0 1px 0 #7d1d16}
+.sub{background:rgba(18,40,51,.78);padding:0 18px;border-radius:12px;min-height:46px}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+/* タイトル */
+#title{display:none;position:absolute;inset:0;padding:calc(20px + var(--t)) 24px calc(20px + var(--b)) calc(6vw + var(--l));background:linear-gradient(90deg,rgba(18,32,48,.72),rgba(18,32,48,0) 62%);flex-direction:column;justify-content:center;align-items:flex-start;gap:14px}[data-mode=title] #title{display:flex}
+#title h1{font-size:clamp(42px,8.4vw,92px);line-height:1.05;text-shadow:0 4px 0 rgba(18,32,48,.6)}#title p{word-break:keep-all;text-wrap:balance;font-size:clamp(15px,2vw,20px);text-shadow:0 1px 4px #122833}#best{color:var(--gold);min-height:1.5em}
+@media(orientation:portrait){#title{justify-content:space-between;padding-top:calc(70px + var(--t));background:linear-gradient(rgba(18,32,48,.7),rgba(18,32,48,0) 45%,rgba(18,32,48,.6))}#title h1{font-size:14.5vw}}
+/* プレイ中 */
+#left,#right{position:absolute;top:60px;bottom:0;touch-action:none}#left{left:0;width:50%}#right{right:0;width:50%}
+#cargo{position:absolute;left:calc(14px + var(--l));top:calc(10px + var(--t));display:flex!important;align-items:center;gap:8px;background:rgba(18,40,51,.78);border-radius:12px;padding:4px 14px 4px 8px;font-size:28px;line-height:1.3}[data-mode]:not([data-mode=play]) #cargo{display:none!important}
+#cargo svg{width:32px}#cargo small{font-size:14px;font-family:"BIZ UDPGothic"}#cargo.up{animation:up .5s}#cargo.down{animation:dn .5s}@keyframes up{40%{transform:scale(1.3);background:#a87411}}@keyframes dn{20%,60%{transform:translateX(-7px);background:var(--red)}40%,80%{transform:translateX(7px)}}
+#prog{position:absolute;top:calc(22px + var(--t));left:50%;width:min(34vw,380px);height:10px;margin-left:calc(min(34vw,380px)/-2);background:rgba(18,40,51,.7);border-radius:5px}#bar{height:100%;background:var(--gold);border-radius:5px;transform-origin:0;transform:scaleX(0)}#dot{position:absolute;top:-10px;width:30px;margin-left:-15px}#lh{position:absolute;right:-26px;top:-16px;width:24px}
+#pz{position:absolute;right:calc(14px + var(--r));top:calc(10px + var(--t));width:48px;height:48px;background:rgba(18,40,51,.78);border-radius:12px;display:grid;place-items:center;z-index:3}#pz svg{width:22px}
+#say{position:absolute;left:0;right:0;top:calc(17% + var(--t));text-align:center;opacity:0;transform:translateY(-8px);transition:.18s;pointer-events:none;padding:0 12px}#say.on{opacity:1;transform:none}
+#sayT{font-size:clamp(28px,5vw,54px);line-height:1.15;text-shadow:0 0 4px #122833,0 3px 0 #122833,0 0 14px rgba(18,40,51,.8)}#sayS{font-size:clamp(15px,2vw,20px);display:inline-block;background:rgba(18,40,51,.8);border-radius:9px;padding:2px 14px;margin-top:4px}#sayS:empty{display:none}.good #sayT{color:var(--gold)}.bad #sayT{color:#ff9a86}.warn #sayT{color:#fff}
+#tip{position:absolute;bottom:calc(16px + var(--b));left:50%;transform:translateX(-50%);width:max-content;max-width:44vw;background:var(--cream);color:var(--ink);border-radius:12px;padding:8px 16px;opacity:0;transition:.25s;pointer-events:none;text-align:center;text-wrap:balance;word-break:keep-all}#tip.on{opacity:1}
+#stick{position:absolute;left:calc(100px + var(--l));top:calc(100% - 100px - var(--b));width:132px;height:64px;margin:-32px 0 0 -66px;border-radius:32px;background:rgba(18,40,51,.45);border:2px solid rgba(255,241,214,.6);pointer-events:none;opacity:.75}#stick.on{opacity:1}#nub{position:absolute;left:36px;top:2px;width:56px;height:56px;border-radius:50%;background:var(--cream)}#stick svg{position:absolute;width:16px;top:22px;fill:var(--cream)}
+#sail{position:absolute;right:calc(38px + var(--r));bottom:calc(30px + var(--b));width:122px;height:122px;pointer-events:none}#sail i{position:absolute;inset:0;border-radius:50%;background:var(--red);border:4px solid var(--cream);transition:background .12s,transform .12s}#sail svg{position:absolute;left:33px;top:16px;width:56px}#sail .s{transform-origin:0 9px;transition:transform .15s}#sail.hold .s{transform:scaleY(.22)}#sail.hold i{transform:scale(.93);background:#8e2720}
+#sailT{position:absolute;left:0;right:0;bottom:18px;text-align:center;font-size:13px;line-height:1.2;white-space:nowrap}#sail.hold #sailT{font-size:12px}#sail.now i{background:var(--gold);transform:scale(1.12)}#sail.now #sailT{color:var(--ink);font-size:20px}#sail.up i{animation:p .5s infinite alternate}#sail.gust i{background:#2b6f8f;animation:p .3s infinite alternate}@keyframes p{to{box-shadow:0 0 0 12px rgba(255,197,61,.55)}}
+#ring{position:absolute;inset:-4px;border-radius:50%;border:5px solid var(--gold);opacity:0}
+#arrow{position:absolute;left:50%;top:56%;width:300px;height:300px;transform:translate(-50%,-50%);opacity:0;pointer-events:none}#arrow.on{opacity:1}#arrowR{position:absolute;inset:0}.small #sayT{font-size:clamp(20px,3vw,32px)}#arrow svg{position:absolute;left:115px;top:-6px;width:70px;fill:#ff6a4d;stroke:var(--cream);stroke-width:3;animation:a .45s infinite alternate}#arrow.ok svg{fill:#4fd08a}#arrowT{position:absolute;left:0;right:0;bottom:14px;text-align:center;font-size:20px;text-shadow:0 0 5px #122833,0 2px 0 #122833}@keyframes a{to{transform:translateY(10px)}}
+@media(max-height:450px){#arrow{width:210px;height:210px;top:66%}#arrow svg{left:77px;width:56px}#say{top:14%}}
+@media(orientation:portrait){#tip{bottom:calc(180px + var(--b));max-width:88vw}#prog{top:calc(74px + var(--t));width:70vw;margin-left:-37vw}#say{top:19%}#stick{left:calc(88px + var(--l))}#sail{right:20px}#arrow{top:50%}}
+/* 結果・休けい */
+.sheet{display:none;position:absolute;inset:0;z-index:5;background:rgba(18,32,48,.6);overflow:auto}.sheet.on{display:grid;place-items:center}.card{background:var(--cream);color:var(--ink);border-radius:20px;padding:18px 28px 22px;width:min(92vw,560px);text-align:center;margin:10px}.card h2{font-size:clamp(24px,4vw,36px);line-height:1.2}.card .row{justify-content:center;margin-top:14px}.card .sub{color:var(--cream);background:var(--ink)}
+#stars{display:flex;justify-content:center;gap:8px;margin:6px}#stars svg{width:clamp(44px,9vh,66px);fill:#d9c9a8}#stars .y{fill:#f0a413;animation:pop .45s backwards}@keyframes pop{0%{transform:scale(0) rotate(-60deg)}70%{transform:scale(1.25)}}
+dl{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:8px 0}dt{font-size:13px}dd{margin:0;font-size:24px;line-height:1.3;white-space:nowrap}#rT{font-size:18px;line-height:31px}@media(max-width:480px){dl{grid-template-columns:1fr 1fr}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head>
+<body data-mode="load">
+<canvas id="c"></canvas><div id="load">海を よんでいます…</div>
+<div id="title"><div><h1 class="d">あらしの船長</h1><p>大波を のりこえて、灯台の港まで 荷物を とどけよう</p></div>
+<div><button id="go" class="big">出航する</button><p id="best"></p><div class="row"><button class="sub oCalm"><span></span></button><button class="sub oSnd"><span></span></button></div></div></div>
+<div class="hud"><div id="left"></div><div id="right"></div>
+<div id="cargo" class="d"><svg viewBox="0 0 32 32"><path fill="#c98a45" stroke="#5d3a20" stroke-width="3" d="M4 4h24v24H4zM4 4l24 24M4 11h24M4 21h24"/></svg><span id="n">8</span><small>こ</small></div>
+<div id="prog"><div id="bar"></div><svg id="dot" viewBox="0 0 30 30"><path fill="#fff1d6" stroke="#122833" stroke-width="1.500" d="M14 3v14H5zM16 5v12h8z"/><path fill="#c8372c" stroke="#122833" stroke-width="1.500" d="M2 19h26l-5 8H7z"/></svg><svg id="lh" viewBox="0 0 24 40"><path fill="#fff1d6" d="M8 12h8l3 26H5z"/><path fill="#c8372c" d="M7.300 19h9.400l.8 7H6.500z"/><path fill="#ffc53d" d="M8 5h8v7H8z"/><path fill="#c8372c" d="M6 5l6-5 6 5z"/></svg></div>
+<div id="arrow"><div id="arrowR"><svg viewBox="0 0 70 60"><path d="M35 3L66 40H48v17H22V40H4z"/></svg></div><div id="arrowT"></div></div>
+<div id="tip"></div>
+<div id="stick"><svg viewBox="0 0 16 20" style="left:8px"><path d="M14 2v16L2 10z"/></svg><svg viewBox="0 0 16 20" style="right:8px"><path d="M2 2v16l12-8z"/></svg><div id="nub"></div></div>
+<div id="sail"><div id="ring"></div><i></i><svg viewBox="0 0 56 56"><path stroke="#fff1d6" stroke-width="4" stroke-linecap="round" d="M28 3v48M6 9h44"/><path class="s" fill="#fff1d6" d="M9 9h38q6 16 0 32H9q6-16 0-32z"/></svg><div id="sailT"></div></div>
+<button id="pz" aria-label="休けい"><svg viewBox="0 0 20 20" fill="#fff1d6"><path d="M3 2h5v16H3zM12 2h5v16h-5z"/></svg></button></div>
+<div id="say"><div id="sayT" class="d"></div><div id="sayS"></div></div>
+<div id="pause" class="sheet"><div class="card"><h2 class="d">休けい中</h2><div class="row"><button id="res" class="big">つづける</button></div><div class="row"><button id="retry" class="sub">さいしょから</button><button id="home2" class="sub">タイトルへ</button></div><div class="row"><button class="sub oCalm"><span></span></button><button class="sub oSnd"><span></span></button></div></div></div>
+<div id="result" class="sheet"><div class="card"><h2 class="d">港に とうちゃく！</h2><div id="stars" role="img"></div><p id="rM"></p><dl><div><dt>とどけた荷物</dt><dd><span id="rN" class="d"></span>こ</dd></div><div><dt>波のり</dt><dd><span id="rR" class="d"></span>回</dd></div><div><dt>れんぞく</dt><dd><span id="rC" class="d"></span>回</dd></div><div><dt>時間</dt><dd id="rT"></dd></div></dl><div class="row"><button id="again" class="big">もういちど</button><button id="home" class="sub">タイトルへ</button></div></div></div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js"}}</script>
+<script type="module" src="js/main.js"></script>
+</body></html>
